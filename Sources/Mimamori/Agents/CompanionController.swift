@@ -19,6 +19,13 @@ final class CompanionController {
     private(set) var connected: Set<String> = []
     /// What's keeping phones from connecting, in a sentence; nil while all is well.
     private(set) var problem: String?
+    /// What's keeping the records for phones away from home from reaching iCloud; nil while all is well.
+    private(set) var cloudProblem: String?
+    /// Write iCloud records for every paired phone, not only those that read them: for trying the
+    /// Mac's side before a phone does. Set by AppModel from MIMAMORI_DEBUG_FLAGS=companion:cloud.
+    @ObservationIgnored var cloudForEveryPhone = false {
+        didSet { updateCloudPhones() }
+    }
 
     /// Whether Mimamori answers permission requests, the ids of those waiting now, and the
     /// questions' texts of those that ask some: what an answer from a phone is checked against.
@@ -33,6 +40,7 @@ final class CompanionController {
 
     @ObservationIgnored private var pendingUpdate: Task<Void, Never>?
     @ObservationIgnored private let publisher = CompanionPublisher()
+    @ObservationIgnored private let cloud = CompanionCloudPublisher()
     @ObservationIgnored private let url: URL
     @ObservationIgnored private let keychain: CompanionKeychain
 
@@ -50,6 +58,7 @@ final class CompanionController {
         publisher.onProblem = { [weak self] problem in self?.problem = problem }
         publisher.onPort = { [weak self] port in self?.listening(on: port) }
         publisher.reach = { [weak self] in self?.reach }
+        cloud.onProblem = { [weak self] problem in self?.cloudProblem = problem }
     }
 
     /// Where a paired phone can reach this Mac away from its network: its tailnet addresses, read
@@ -82,13 +91,16 @@ final class CompanionController {
             endPairing()
             connected.removeAll()
             problem = nil
+            cloudProblem = nil
         }
+        updateCloudPhones()
     }
 
     /// The agents as they are now, for the phones.
     func update(_ agents: [AgentWidgetSnapshot.Agent]) {
         guard isOn else { return }
         publisher.update(agents)
+        cloud.update(agents)
     }
 
     /// The agents once the change under way is done: a request coming or going changes the
@@ -143,6 +155,7 @@ final class CompanionController {
     /// Unpairs `phone`: its key is deleted, and it is cut off at once.
     func remove(_ phone: CompanionPairings.Phone) {
         pairings.phones.removeAll { $0.id == phone.id }
+        cloud.forget(phone.id)
         keychain.delete(phone.id)
         connected.remove(phone.id)
         save()
@@ -151,6 +164,7 @@ final class CompanionController {
 
     /// Every pairing's secret and the list, as Uninstall removes them.
     func removeAll() {
+        for phone in pairings.phones { cloud.forget(phone.id) }
         setOn(false)
         keychain.deleteAll()
         pairings.phones.removeAll()
@@ -170,15 +184,26 @@ final class CompanionController {
         publisher.start(macID: pairings.macID, keys: keys, port: pairings.port)
     }
 
+    /// The phones whose records go to iCloud: those that read them, while the companion is on.
+    private func updateCloudPhones() {
+        guard isOn else {
+            cloud.setPhones([])
+            return
+        }
+        let reading = pairings.phones.filter { cloudForEveryPhone || $0.readsCloud == true }
+        cloud.setPhones(reading.compactMap { keychain.key(for: $0.id) })
+    }
+
     private func said(_ hello: CompanionMessage.Hello) {
         let now = Date()
         if let index = pairings.phones.firstIndex(where: { $0.id == hello.pairingID }) {
             pairings.phones[index].name = hello.deviceName
             pairings.phones[index].model = hello.model
             pairings.phones[index].lastSeen = now
+            pairings.phones[index].readsCloud = hello.readsCloud
         } else if pairingCode?.key.identity == hello.pairingID {
             let phone = CompanionPairings.Phone(id: hello.pairingID, name: hello.deviceName, model: hello.model,
-                                                pairedAt: now, lastSeen: now)
+                                                pairedAt: now, lastSeen: now, readsCloud: hello.readsCloud)
             pairings.phones.append(phone)
             justPaired = phone
         } else {
@@ -187,6 +212,7 @@ final class CompanionController {
         }
         connected.insert(hello.pairingID)
         save()
+        updateCloudPhones()
     }
 
     /// The secret a phone proves `pairingID` with: a paired phone's, or the code's on show. Nil for
