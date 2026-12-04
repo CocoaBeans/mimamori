@@ -14,6 +14,10 @@
 # Requirements:
 #   - A "Developer ID Application" certificate for the project's team: in the login keychain, or
 #     cloud-managed, which xcodebuild can sign with when the API key below has the Admin role.
+#   - The "Mimamori iCloud Developer ID" provisioning profile, or another Developer ID profile for
+#     com.kevinross.Mimamori with the iCloud container, in Xcode's profiles folder: the app is
+#     given iCloud with it after the export (Scripts/add-icloud.sh). A dry run uses a development
+#     profile when there is one, and goes without iCloud when there isn't.
 #   - Sparkle's signing key, made once with Sparkle's generate_keys --account mimamori, in the
 #     login keychain (its public half is SUPublicEDKey in Resources/Info.plist).
 #   - An App Store Connect API key, for xcodebuild's signing and for notarytool:
@@ -137,6 +141,16 @@ cat > $OUT/ExportOptions.plist <<PLIST
 PLIST
 xcodebuild -exportArchive -archivePath $ARCHIVE -exportPath $EXPORT -exportOptionsPlist $OUT/ExportOptions.plist \
   "${AUTH[@]}" -quiet
+
+# iCloud, for the iPhone away from home. Export signs without it, as automatic signing would need
+# to fetch a profile for it, so the app is signed again with the one on this Mac.
+if [[ $DRY_RUN == 1 ]]; then
+  Scripts/add-icloud.sh $APP || [[ $? == 3 ]]
+else
+  Scripts/add-icloud.sh $APP --developer-id --timestamp
+  [[ "$(codesign -d --entitlements - --xml $APP 2>/dev/null)" == *iCloud.com.kevinross.Mimamori* ]] \
+    || { echo "$APP was signed without its iCloud container" >&2; exit 1; }
+fi
 
 # The widget reads what the app writes through their shared app group: both must keep it.
 codesign --verify --deep --strict --verbose=1 $APP

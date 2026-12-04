@@ -14,7 +14,9 @@
 #
 # The iPhone needs Developer Mode on, and to be unlocked and on the cable or the same Wi-Fi.
 # It is signed with the project's team: an iPhone app can't be signed ad hoc, and the first build
-# registers the iPhone and the app's ID with the team.
+# registers the iPhone and the app's ID with the team. It's then given iCloud by
+# Scripts/add-icloud.sh when the team's development profile for it, listing the iPhone, is in
+# Xcode's profiles folder, and goes without iCloud when it isn't.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -29,7 +31,7 @@ while (( $# )); do
     --no-launch) LAUNCH=0 ;;
     debug|release) CONFIG=$1 ;;
     --list) LIST_ONLY=1 ;;
-    -h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
   shift
@@ -92,6 +94,7 @@ if (( PHONE )); then
   xcodebuild -project Mimamori.xcodeproj -scheme MimamoriCompanion -configuration "$XCCONFIG" \
     -destination 'generic/platform=iOS' -derivedDataPath build/DerivedData -allowProvisioningUpdates -quiet build
   COMPANION="build/DerivedData/Build/Products/$XCCONFIG-iphoneos/MimamoriCompanion.app"
+  Scripts/add-icloud.sh "$COMPANION" || [[ $? == 3 ]]
   BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$COMPANION/Info.plist")"
   xcrun devicectl device install app --quiet --device "$DEVICE_ID" "$COMPANION" >/dev/null
   echo "Installed the companion on $DEVICE_NAME"
