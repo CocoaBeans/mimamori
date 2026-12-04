@@ -57,6 +57,10 @@ final class CompanionModel {
     private(set) var snapshot: AgentWidgetSnapshot? {
         didSet { updateLiveActivity() }
     }
+    /// The snapshot is the one the Mac last wrote in iCloud, as the Mac can't be reached.
+    private(set) var fromCloud = false
+    /// Why iCloud shows nothing, in a sentence, while the Mac can't be reached.
+    private(set) var cloudProblem: String?
     /// When the last snapshot arrived, and how long after the Mac wrote it.
     private(set) var receivedAt: Date?
     private(set) var delay: TimeInterval?
@@ -89,6 +93,7 @@ final class CompanionModel {
     @ObservationIgnored private var timeout: Task<Void, Never>?
     @ObservationIgnored private var retry: Task<Void, Never>?
     @ObservationIgnored private var restartBrowser: Task<Void, Never>?
+    @ObservationIgnored private var cloudPoll: Task<Void, Never>?
     @ObservationIgnored private let keychain = CompanionKeychain.standard
     /// Tells you as agents change.
     @ObservationIgnored let notifier = AgentNotifier()
@@ -134,6 +139,8 @@ final class CompanionModel {
         browser.start(queue: .main)
         self.browser = browser
         browsingSince = Date()
+        if let chosen { subscribeToAlerts(from: chosen) }
+        pollCloud()
     }
 
     /// The app came back to the front: connect afresh. A connection kept from before iOS
@@ -150,6 +157,7 @@ final class CompanionModel {
             return
         }
         attempts = 0
+        pollCloud()
         // What went wrong before the app left the front is old news.
         if case .unavailable = status { status = chosen == nil ? .unpaired : .searching }
         start()
@@ -161,6 +169,8 @@ final class CompanionModel {
     func suspend() {
         guard demo == nil else { return }
         retry?.cancel()
+        cloudPoll?.cancel()
+        cloudPoll = nil
         disconnect()
         // A suspended app's link to Bonjour dies with it (DefunctConnection), and a browser on it
         // finds nothing again: stop it now, and start a new one on return.
@@ -195,6 +205,9 @@ final class CompanionModel {
         defaults.set(mac.macID, forKey: Self.chosenMacKey)
         disconnect()
         snapshot = nil
+        fromCloud = false
+        cloudProblem = nil
+        subscribeToAlerts(from: mac)
         connectToChosen()
     }
 
@@ -213,6 +226,7 @@ final class CompanionModel {
         // Pairing again with a Mac replaces the old pairing.
         if let old = pairedMacs.first(where: { $0.macID == code.macID }), old.pairingID != code.key.identity {
             keychain.delete(old.pairingID)
+            unsubscribeFromAlerts(of: old)
         }
         let mac = PairedMac(macID: code.macID, name: code.macName, pairingID: code.key.identity, reach: code.reach)
         pairedMacs.removeAll { $0.macID == mac.macID }
@@ -254,12 +268,15 @@ final class CompanionModel {
     /// Forgets `mac`: its key goes, and the Mac's list keeps the phone until it's removed there.
     func forget(_ mac: PairedMac) {
         keychain.delete(mac.pairingID)
+        unsubscribeFromAlerts(of: mac)
         pairedMacs.removeAll { $0.macID == mac.macID }
         savePairedMacs()
         if pairing?.macID == mac.macID { pairing = nil }
         if chosen?.macID == mac.macID {
             disconnect()
             snapshot = nil
+            fromCloud = false
+            cloudProblem = nil
             chosen = pairedMacs.first
             if chosen == nil { status = .unpaired } else { connectToChosen() }
         }
@@ -285,6 +302,9 @@ final class CompanionModel {
     func startDemo(_ sample: CompanionDemo.Sample = .tryIt) {
         guard demo == nil else { return }
         retry?.cancel()
+        cloudPoll?.cancel()
+        cloudPoll = nil
+        fromCloud = false
         disconnect()
         stopBrowsing()
         answers = [:]
@@ -487,8 +507,9 @@ final class CompanionModel {
             Task { await notifier.requestAuthorizationIfNeeded() }
             // A new connection starts with nothing watched on the Mac's side.
             if let watching { send(CompanionMessage(watchActions: watching)) }
+            // Saying it reads iCloud is what has the Mac write there for this phone.
             send(CompanionMessage(hello: .init(pairingID: mac.pairingID, deviceName: UIDevice.current.name,
-                                               model: Self.model)))
+                                               model: Self.model, readsCloud: CompanionCloudReader.isAvailable)))
         case .waiting(let error), .failed(let error):
             lost(connection, mac: mac, reason: reason(for: error, mac: mac))
         case .cancelled:
@@ -564,6 +585,8 @@ final class CompanionModel {
             guard let snapshot = message.snapshot else { continue }
             let now = Date()
             self.snapshot = snapshot
+            fromCloud = false
+            cloudProblem = nil
             notifier.update(snapshot)
             receivedAt = now
             delay = now.timeIntervalSince(snapshot.writtenAt)
@@ -587,6 +610,61 @@ final class CompanionModel {
         #endif
         let code = CompanionProof.mac(secret: key.secret, nonce: challenge.nonce, pairingID: pairingID)
         send(CompanionMessage(proof: .init(pairingID: pairingID, mac: code)))
+    }
+
+    // MARK: iCloud
+
+    private static let cloudInterval: TimeInterval = 5
+
+    /// What the status line adds while the Mac can't be reached: where the agents shown come from,
+    /// or why iCloud shows none.
+    var cloudNote: String? {
+        guard connectedMac == nil, chosen != nil else { return nil }
+        if let cloudProblem { return cloudProblem }
+        guard fromCloud, let snapshot else { return nil }
+        return "From iCloud, as \(chosen?.name ?? "your Mac") saw them at \(snapshot.writtenAt.formatted(date: .omitted, time: .shortened))."
+    }
+
+    /// While the app is open, every few seconds, shows the agents from iCloud whenever the Mac
+    /// can't be reached directly.
+    private func pollCloud() {
+        guard CompanionCloudReader.isAvailable, cloudPoll == nil, demo == nil else { return }
+        cloudPoll = Task { [weak self] in
+            // At home the Mac answers within a moment: give it that, rather than flash iCloud's view.
+            try? await Task.sleep(for: .seconds(2))
+            while !Task.isCancelled {
+                await self?.readCloud()
+                try? await Task.sleep(for: .seconds(Self.cloudInterval))
+            }
+        }
+    }
+
+    private func readCloud() async {
+        guard demo == nil, connectedMac == nil, let mac = chosen, let key = keychain.key(for: mac.pairingID) else { return }
+        let reading = await CompanionCloudReader.read(key, macName: mac.name)
+        // The Mac came back, or another was chosen, while iCloud answered.
+        guard demo == nil, connectedMac == nil, chosen?.macID == mac.macID else { return }
+        switch reading {
+        case .shown(let snapshot):
+            if self.snapshot != snapshot { self.snapshot = snapshot }
+            fromCloud = true
+            cloudProblem = nil
+        case .nothing:
+            cloudProblem = "\(mac.name) hasn't written to iCloud for this iPhone yet. It starts once this iPhone has connected to it on the same network."
+        case .problem(let problem):
+            cloudProblem = problem
+        }
+    }
+
+    private func subscribeToAlerts(from mac: PairedMac) {
+        guard CompanionCloudReader.isAvailable else { return }
+        Task { await CompanionCloudReader.subscribe(pairingID: mac.pairingID, macName: mac.name) }
+    }
+
+    private func unsubscribeFromAlerts(of mac: PairedMac) {
+        guard CompanionCloudReader.isAvailable else { return }
+        let pairingID = mac.pairingID
+        Task { await CompanionCloudReader.unsubscribe(pairingID: pairingID) }
     }
 
     /// "iPhone14,7": the model, for the Mac's list.

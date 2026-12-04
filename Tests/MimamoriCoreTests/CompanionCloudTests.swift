@@ -131,6 +131,29 @@ struct CompanionCloudTests {
         #expect(again.snapshotAt != nil)
     }
 
+    // MARK: Reading on the phone
+
+    @Test func aNewerStatusUpdatesTheSnapshotsUrgentAgents() {
+        let snapshot = AgentWidgetSnapshot(writtenAt: start, agents: [
+            agent("/r/a", .working), agent("/r/b", .needsYou, request: "old"), agent("/r/c", .ready),
+        ])
+        let later = start.addingTimeInterval(20)
+        let status = CompanionCloudStatus(writtenAt: later, agents: [
+            agent("/r/a", .needsYou, since: later, request: "r1"), agent("/r/d", .needsYou, request: "r2"),
+        ])
+        let shown = status.applied(to: snapshot)
+        #expect(shown.agents.map(\.id) == ["/r/a", "/r/b", "/r/c", "/r/d"])
+        #expect(shown.agents.map { $0.permissionRequest?.id } == ["r1", nil, nil, "r2"])
+        #expect(shown.agents[0].state == .needsYou)
+        #expect(shown.writtenAt == start)
+    }
+
+    @Test func anOlderStatusLeavesTheSnapshotAlone() {
+        let snapshot = AgentWidgetSnapshot(writtenAt: start, agents: [agent("/r/a", .needsYou, request: "r1")])
+        let status = CompanionCloudStatus(writtenAt: start.addingTimeInterval(-5), agents: [])
+        #expect(status.applied(to: snapshot) == snapshot)
+    }
+
     @Test func collisionsAndRequestsAreUrgentToo() {
         var colliding = agent("/r/a", .working)
         colliding.collision = "Codex and Claude Code both edited PLAN.md"

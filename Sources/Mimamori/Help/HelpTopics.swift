@@ -223,6 +223,8 @@ struct HelpTopic: Identifiable {
             ## Away from home
             With Tailscale on your Mac and your iPhone, signed in to the same tailnet, the iPhone reaches your Mac from any network, cellular included. There's nothing to set up: the iPhone learns your Mac's tailnet address when it connects at home, and uses it when it can't find the Mac on its own network. **Away from this network** in Settings › iPhone shows the address. The connection stays encrypted with the pairing's key. The App Store version shows your agents this way while it's open.
 
+            In builds of Mimamori signed for its iCloud container, the iPhone also gets your agents through iCloud when it can't reach your Mac, as long as both are signed in to the same Apple ID. It shows them as your Mac last wrote them, under **From iCloud**, and iCloud tells you when an agent has news, even with the app closed. Everything in iCloud is encrypted with the pairing's key, so Apple can't read it. The iPhone starts reading iCloud after it has connected to your Mac at home once.
+
             To see how it works before pairing, tap **Try the Demo** on the iPhone: it shows a sample Mac's agents, which you can allow, deny and answer without anything reaching your Mac.
 
             ## Who can see

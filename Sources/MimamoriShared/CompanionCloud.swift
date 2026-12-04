@@ -122,3 +122,24 @@ public struct CompanionCloudAlert: Codable, Sendable, Hashable {
         self.postedAt = postedAt
     }
 }
+
+public extension CompanionCloudStatus {
+    /// `snapshot` brought up to date with this status, when the status is the newer: the Mac
+    /// writes the status at once and the snapshot at most once a minute, so who needs you and the
+    /// requests come from the status. An agent the snapshot shows with a request the status no
+    /// longer has was answered meanwhile, and loses its Allow and Deny.
+    func applied(to snapshot: AgentWidgetSnapshot) -> AgentWidgetSnapshot {
+        guard writtenAt > snapshot.writtenAt else { return snapshot }
+        let current = Dictionary(agents.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var result = snapshot
+        result.agents = snapshot.agents.map { agent in
+            if let newer = current[agent.id] { return newer }
+            var settled = agent
+            settled.permissionRequest = nil
+            return settled
+        }
+        let shown = Set(snapshot.agents.map(\.id))
+        result.agents += agents.filter { !shown.contains($0.id) }
+        return result
+    }
+}

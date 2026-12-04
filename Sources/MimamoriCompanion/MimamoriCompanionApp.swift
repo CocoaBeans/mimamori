@@ -98,7 +98,7 @@ struct AgentsScreen: View {
                         .padding(.vertical, 10)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    if let snapshot = model.snapshot, model.connectedMac != nil {
+                    if let snapshot = model.snapshot, model.connectedMac != nil || model.fromCloud {
                         if snapshot.agents.isEmpty {
                             Text("No agents at work.")
                                 .foregroundStyle(.secondary)
@@ -150,7 +150,9 @@ struct AgentsScreen: View {
                 get: { model.justPaired != nil }, set: { if !$0 { model.dismissJustPaired() } })) {
                 Button("OK") { model.dismissJustPaired() }
             } message: {
-                Text("Its agents show here whenever this iPhone is on the same network.")
+                Text(CompanionCloudReader.isAvailable
+                     ? "Its agents show here whenever this iPhone is on the same network, and through iCloud anywhere else."
+                     : "Its agents show here whenever this iPhone is on the same network.")
             }
             .refreshable { model.refresh() }
             .toolbar {
@@ -193,6 +195,17 @@ private struct StatusRow: View {
     let model: CompanionModel
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            connection
+            if let note = model.cloudNote {
+                Label(note, systemImage: "icloud")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder private var connection: some View {
         switch model.status {
         case .unpaired:
             PairingHelp(model: model)
