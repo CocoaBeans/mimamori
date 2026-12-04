@@ -98,11 +98,15 @@ public struct CompanionMessage: Codable, Sendable, Equatable {
         /// "iPhone", or the phone's own name where iOS shares it.
         public var deviceName: String
         public var model: String?
+        /// The phone reads its records in iCloud away from home (`CompanionCloud`): the Mac writes
+        /// them only for phones that say so. Nil from a phone before iCloud.
+        public var readsCloud: Bool?
 
-        public init(pairingID: String, deviceName: String, model: String? = nil) {
+        public init(pairingID: String, deviceName: String, model: String? = nil, readsCloud: Bool? = nil) {
             self.pairingID = pairingID
             self.deviceName = deviceName
             self.model = model
+            self.readsCloud = readsCloud
         }
     }
 

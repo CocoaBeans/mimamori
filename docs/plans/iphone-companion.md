@@ -200,11 +200,18 @@ both devices are signed in to:
 - `Snapshot`, one per paired phone, written by the Mac: the agents as the cards draw them, for the
   away view. At most once a minute, and only when something shown changed, so a busy afternoon
   costs the Mac a handful of small writes.
+- `Alert`, made by the Mac each time the phone should tell you something, as it would on the
+  network (`CompanionAlerts`): an agent needs you, finished a turn, or collides. Each is a new
+  record, since the phone's push fires on new alerts only; the Mac keeps a phone's latest ten and
+  deletes older ones. A request answered on the Mac changes the `Status` without a sound.
 - `Answer`, written by the phone: Allow, Deny or a question's answers, for one request. The Mac
   deletes it once it has acted on it.
 
-Records are overwritten, not added to, so the database stays a few kilobytes, which counts
-against your iCloud storage only in name.
+Records are overwritten or pruned, not added to, so the database stays a few kilobytes, which
+counts against your iCloud storage only in name. Each record also carries `phone`, its pairing's
+id, in the clear: a random id, which lets a phone subscribe to its own alerts (`phone` is
+queryable). The Mac writes records only for phones that said, when they last connected at home,
+that they read them (`Hello.readsCloud`), so nothing is written for a phone from before.
 
 **Encrypted with the pairing's key.** Each record's payload is sealed with AES-GCM under a key
 derived (HKDF) from that phone's pairing secret, so Apple stores only ciphertext, and a phone
@@ -212,11 +219,11 @@ reads only its own records. That's why there's one record per paired phone. An `
 the same proof the connection's challenge does (`CompanionProof`), over its request id and a fresh
 nonce, so the Mac takes it only from the phone it names, and only once.
 
-**Notifications.** The phone subscribes to its `Status` record (`CKQuerySubscription`) with a
-visible push whose text is generic ("An agent needs you"), since Apple can't read the payload. A
-Notification Service Extension decrypts the record and fills in the agent, the tool and the command,
-with Allow and Deny on it as today's local notifications have. Answering from the notification
-writes an `Answer`.
+**Notifications.** The phone subscribes to new `Alert` records with its id (`CKQuerySubscription`,
+fired on creation) with a visible push whose text is generic ("An agent needs you"), since Apple
+can't read the payload. A Notification Service Extension decrypts the record and fills in the
+agent, the tool and the command, with Allow and Deny on it as today's local notifications have.
+Answering from the notification writes an `Answer`.
 
 **Answers on the Mac.** The Mac subscribes to `Answer` records too (a silent push to a running
 Mimamori), and while a request waits it also looks every few seconds, in case a push is late. Both

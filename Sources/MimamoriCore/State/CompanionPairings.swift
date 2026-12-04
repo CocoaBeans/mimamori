@@ -10,13 +10,17 @@ public struct CompanionPairings: Codable, Hashable, Sendable {
         public var model: String?
         public var pairedAt: Date
         public var lastSeen: Date?
+        /// It said, last time it connected, that it reads its records in iCloud away from home.
+        public var readsCloud: Bool?
 
-        public init(id: String, name: String, model: String? = nil, pairedAt: Date, lastSeen: Date? = nil) {
+        public init(id: String, name: String, model: String? = nil, pairedAt: Date, lastSeen: Date? = nil,
+                    readsCloud: Bool? = nil) {
             self.id = id
             self.name = name
             self.model = model
             self.pairedAt = pairedAt
             self.lastSeen = lastSeen
+            self.readsCloud = readsCloud
         }
     }
 

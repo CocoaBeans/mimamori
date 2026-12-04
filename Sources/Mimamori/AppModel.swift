@@ -179,6 +179,7 @@ final class AppModel {
             MainActor.assumeIsolated { self?.widgets.appQuitting() }
         }
         companion.actionsFor = { [weak self] worktree in self?.companionActions(for: worktree) }
+        companion.cloudForEveryPhone = debugFlags.contains("companion:cloud")
         companion.setOn(companionWanted(settings))
         #if DEBUG
         DebugHooks.start(model: self)

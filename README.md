@@ -454,6 +454,7 @@ The switches in `MIMAMORI_DEBUG_FLAGS`. Renders are written next to the dump, in
 | `about` | Open the About window |
 | `companion` | Turn the iPhone companion on, whatever Settings › iPhone says |
 | `companion:pair` | With `companion`, make a pairing code as Pair iPhone… does, and write its link to `<dump>.companion-pairing.txt`, for a simulator to open (`xcrun simctl openurl booted <link>`). Use a scratch setup: the link holds the pairing's key |
+| `companion:cloud` | With `companion`, write the iCloud records for every paired iPhone, not only those that say they read them, to try the Mac's side before a phone does. Needs a build signed with the iCloud container (`Scripts/add-icloud.sh`) |
 | `permission:allow` | Answer a waiting permission request once it has waited 5 s, as Allow does (`permission:deny` for Deny) |
 | `hook-test` | Send a test event through the hook command once, as Send Test Event does; the result and the recent events go in the dump, and Copy Diagnostics' report in `<dump>.diagnostics.txt` |
 | `sidebar:show` | Unfold the main window's sidebar at its usual width; the window remembers it folded across launches |
