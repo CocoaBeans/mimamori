@@ -2,7 +2,9 @@
 # Builds Mimamori.app from Mimamori.xcodeproj and copies it to build/Mimamori.app.
 # Usage: Scripts/make-app.sh [debug|release]   (default: release)
 #
-# The app is signed with the project's team (automatic signing, an Apple Development certificate).
+# The app is signed with the project's team (automatic signing, an Apple Development certificate),
+# then given iCloud by Scripts/add-icloud.sh when the team's development profile for it is in
+# Xcode's profiles folder, and built without iCloud when it isn't.
 # MIMAMORI_SIGN=adhoc signs it ad hoc instead, for CI or a Mac without the team's certificate.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -32,6 +34,11 @@ BUILT="build/DerivedData/Build/Products/$CONFIG/Mimamori.app"
 APP="build/Mimamori.app"
 rm -rf "$APP"
 ditto "$BUILT" "$APP"
+# iCloud, which takes the team's profile: an ad hoc build goes without. Its notes go to stderr,
+# since stdout is the app's path.
+if [[ "${MIMAMORI_SIGN:-team}" != adhoc ]]; then
+  Scripts/add-icloud.sh "$APP" || [[ $? == 3 ]]
+fi
 
 # xcodebuild registers what it builds with Launch Services, so macOS would run the desktop widget
 # from a DerivedData copy (this build's, or a Debug build's), which breaks when that folder is
