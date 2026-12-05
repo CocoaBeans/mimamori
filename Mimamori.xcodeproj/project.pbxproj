@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		7A1C0000000000000000010B /* MimamoriNotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 7A1C00000000000000000007 /* MimamoriNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		7A1C0000000000000000010C /* MimamoriShared.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7A1C00000000000000000004 /* MimamoriShared.framework */; };
 		7A1C00000000000000000101 /* MimamoriCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7A1C00000000000000000002 /* MimamoriCore.framework */; };
 		7A1C00000000000000000102 /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C00000000000000000011 /* AppIcon.icns */; };
 		7A1C00000000000000000103 /* MimamoriCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7A1C00000000000000000002 /* MimamoriCore.framework */; };
@@ -20,6 +22,20 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		7A1C0000000000000000020A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 7A1C00000000000000000901 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 7A1C00000000000000000604;
+			remoteInfo = MimamoriShared;
+		};
+		7A1C0000000000000000020B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 7A1C00000000000000000901 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 7A1C00000000000000000607;
+			remoteInfo = MimamoriNotificationService;
+		};
 		7A1C00000000000000000201 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 7A1C00000000000000000901 /* Project object */;
@@ -104,6 +120,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				7A1C0000000000000000010A /* MimamoriLiveActivity.appex in Embed Foundation Extensions */,
+				7A1C0000000000000000010B /* MimamoriNotificationService.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -111,6 +128,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		7A1C00000000000000000007 /* MimamoriNotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MimamoriNotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		7A1C0000000000000000001A /* MimamoriNotificationService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "MimamoriNotificationService-Info.plist"; sourceTree = "<group>"; };
 		7A1C00000000000000000001 /* Mimamori.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Mimamori.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		7A1C00000000000000000002 /* MimamoriCore.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = MimamoriCore.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		7A1C00000000000000000003 /* MimamoriWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MimamoriWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -129,6 +148,11 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		7A1C00000000000000000308 /* MimamoriNotificationService */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Sources/MimamoriNotificationService;
+			sourceTree = "<group>";
+		};
 		7A1C00000000000000000301 /* Mimamori */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Sources/Mimamori;
@@ -167,6 +191,14 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		7A1C00000000000000000409 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7A1C0000000000000000010C /* MimamoriShared.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		7A1C00000000000000000401 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -229,6 +261,7 @@
 				7A1C00000000000000000305 /* MimamoriShared */,
 				7A1C00000000000000000306 /* MimamoriCompanion */,
 				7A1C00000000000000000307 /* MimamoriLiveActivity */,
+				7A1C00000000000000000308 /* MimamoriNotificationService */,
 				7A1C00000000000000000502 /* Resources */,
 				7A1C00000000000000000013 /* Package.swift */,
 				7A1C00000000000000000503 /* Products */,
@@ -244,6 +277,7 @@
 				7A1C00000000000000000018 /* MimamoriCompanion-AppStore-Info.plist */,
 				7A1C00000000000000000017 /* MimamoriCompanion-Info.plist */,
 				7A1C00000000000000000019 /* MimamoriLiveActivity-Info.plist */,
+				7A1C0000000000000000001A /* MimamoriNotificationService-Info.plist */,
 				7A1C00000000000000000016 /* MimamoriWidgets-Info.plist */,
 				7A1C00000000000000000015 /* MimamoriWidgets.entitlements */,
 			);
@@ -259,6 +293,7 @@
 				7A1C00000000000000000004 /* MimamoriShared.framework */,
 				7A1C00000000000000000005 /* MimamoriCompanion.app */,
 				7A1C00000000000000000006 /* MimamoriLiveActivity.appex */,
+				7A1C00000000000000000007 /* MimamoriNotificationService.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -378,6 +413,7 @@
 			dependencies = (
 				7A1C00000000000000000B07 /* PBXTargetDependency */,
 				7A1C00000000000000000B09 /* PBXTargetDependency */,
+				7A1C00000000000000000B0B /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				7A1C00000000000000000306 /* MimamoriCompanion */,
@@ -414,6 +450,29 @@
 			productReference = 7A1C00000000000000000006 /* MimamoriLiveActivity.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		7A1C00000000000000000607 /* MimamoriNotificationService */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7A1C00000000000000000A08 /* Build configuration list for PBXNativeTarget "MimamoriNotificationService" */;
+			buildPhases = (
+				7A1C00000000000000000709 /* Sources */,
+				7A1C00000000000000000409 /* Frameworks */,
+				7A1C00000000000000000807 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				7A1C00000000000000000B0A /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				7A1C00000000000000000308 /* MimamoriNotificationService */,
+			);
+			name = MimamoriNotificationService;
+			packageProductDependencies = (
+			);
+			productName = MimamoriNotificationService;
+			productReference = 7A1C00000000000000000007 /* MimamoriNotificationService.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -442,6 +501,9 @@
 					7A1C00000000000000000606 = {
 						CreatedOnToolsVersion = 26.5;
 					};
+					7A1C00000000000000000607 = {
+						CreatedOnToolsVersion = 26.5;
+					};
 				};
 			};
 			buildConfigurationList = 7A1C00000000000000000A03 /* Build configuration list for PBXProject "Mimamori" */;
@@ -467,11 +529,19 @@
 				7A1C00000000000000000604 /* MimamoriShared */,
 				7A1C00000000000000000605 /* MimamoriCompanion */,
 				7A1C00000000000000000606 /* MimamoriLiveActivity */,
+				7A1C00000000000000000607 /* MimamoriNotificationService */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		7A1C00000000000000000807 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		7A1C00000000000000000801 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -518,6 +588,13 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		7A1C00000000000000000709 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		7A1C00000000000000000701 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -563,6 +640,16 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		7A1C00000000000000000B0A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 7A1C00000000000000000604 /* MimamoriShared */;
+			targetProxy = 7A1C0000000000000000020A /* PBXContainerItemProxy */;
+		};
+		7A1C00000000000000000B0B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 7A1C00000000000000000607 /* MimamoriNotificationService */;
+			targetProxy = 7A1C0000000000000000020B /* PBXContainerItemProxy */;
+		};
 		7A1C00000000000000000B01 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 7A1C00000000000000000602 /* MimamoriCore */;
@@ -1013,6 +1100,66 @@
 			};
 			name = AppStore;
 		};
+		7A1C00000000000000000C71 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = "Resources/MimamoriNotificationService-Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.kevinross.Mimamori.Companion.NotificationService;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		7A1C00000000000000000C72 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = "Resources/MimamoriNotificationService-Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.kevinross.Mimamori.Companion.NotificationService;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		7A1C00000000000000000C73 /* AppStore */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = "Resources/MimamoriNotificationService-Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.kevinross.Mimamori.Companion.NotificationService;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = AppStore;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1082,6 +1229,16 @@
 				7A1C00000000000000000C61 /* Debug */,
 				7A1C00000000000000000C62 /* Release */,
 				7A1C00000000000000000C63 /* AppStore */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		7A1C00000000000000000A08 /* Build configuration list for PBXNativeTarget "MimamoriNotificationService" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7A1C00000000000000000C71 /* Debug */,
+				7A1C00000000000000000C72 /* Release */,
+				7A1C00000000000000000C73 /* AppStore */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

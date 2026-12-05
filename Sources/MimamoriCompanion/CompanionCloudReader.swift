@@ -10,13 +10,8 @@ import UIKit
 /// A build that isn't signed for the container, as one from the simulator or the App Store for
 /// now, never touches CloudKit, which would stop the app.
 enum CompanionCloudReader {
-    /// Whether this build may use the container: its provisioning profile allows it, which
-    /// `Scripts/add-icloud.sh` makes sure of when it signs the app with the container.
-    static let isAvailable: Bool = {
-        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
-              let profile = try? Data(contentsOf: url) else { return false }
-        return profile.range(of: Data(CompanionCloud.containerID.utf8)) != nil
-    }()
+    /// Whether this build may use the container.
+    static let isAvailable = CompanionCloud.isSigned()
 
     enum Reading: Sendable {
         /// The agents as the Mac last wrote them.

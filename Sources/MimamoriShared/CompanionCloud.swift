@@ -13,6 +13,13 @@ public enum CompanionCloud {
     public static let containerID = "iCloud.com.kevinross.Mimamori"
     public static let zoneName = "Mimamori"
 
+    /// Whether `bundle` was signed with the container's entitlements, which `Scripts/add-icloud.sh`
+    /// notes in its Info.plist as it signs it: CloudKit stops code that asks for a container it
+    /// isn't entitled to, and iOS gives an app no way to read its own entitlements.
+    public static func isSigned(_ bundle: Bundle = .main) -> Bool {
+        bundle.object(forInfoDictionaryKey: "MimamoriICloudContainer") as? String == containerID
+    }
+
     public enum Kind: String, Sendable, CaseIterable {
         case status = "Status"
         case snapshot = "Snapshot"
