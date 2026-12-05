@@ -101,12 +101,17 @@ public struct CompanionMessage: Codable, Sendable, Equatable {
         /// The phone reads its records in iCloud away from home (`CompanionCloud`): the Mac writes
         /// them only for phones that say so. Nil from a phone before iCloud.
         public var readsCloud: Bool?
+        /// The kinds of alert it tells you of (`CompanionAlerts.Kind`), as its settings say, so the
+        /// Mac writes only those to iCloud. Nil for all.
+        public var cloudAlerts: [String]?
 
-        public init(pairingID: String, deviceName: String, model: String? = nil, readsCloud: Bool? = nil) {
+        public init(pairingID: String, deviceName: String, model: String? = nil, readsCloud: Bool? = nil,
+                    cloudAlerts: [String]? = nil) {
             self.pairingID = pairingID
             self.deviceName = deviceName
             self.model = model
             self.readsCloud = readsCloud
+            self.cloudAlerts = cloudAlerts
         }
     }
 

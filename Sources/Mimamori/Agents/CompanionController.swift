@@ -15,8 +15,10 @@ final class CompanionController {
     private(set) var justPaired: CompanionPairings.Phone?
     /// When the code shown was made, so the sheet can say what to check if no phone comes.
     private(set) var pairingStartedAt: Date?
-    /// Phones connected now, by pairing id.
-    private(set) var connected: Set<String> = []
+    /// Phones connected now, by pairing id. Their alerts come over the connection, not iCloud.
+    private(set) var connected: Set<String> = [] {
+        didSet { cloud.connected = connected }
+    }
     /// What's keeping phones from connecting, in a sentence; nil while all is well.
     private(set) var problem: String?
     /// What's keeping the records for phones away from home from reaching iCloud; nil while all is well.
@@ -191,7 +193,10 @@ final class CompanionController {
             return
         }
         let reading = pairings.phones.filter { cloudForEveryPhone || $0.readsCloud == true }
-        cloud.setPhones(reading.compactMap { keychain.key(for: $0.id) })
+        let kinds = reading.reduce(into: [String: Set<String>]()) { kinds, phone in
+            if let wanted = phone.cloudAlerts { kinds[phone.id] = Set(wanted) }
+        }
+        cloud.setPhones(reading.compactMap { keychain.key(for: $0.id) }, alertKinds: kinds)
     }
 
     private func said(_ hello: CompanionMessage.Hello) {
@@ -201,9 +206,11 @@ final class CompanionController {
             pairings.phones[index].model = hello.model
             pairings.phones[index].lastSeen = now
             pairings.phones[index].readsCloud = hello.readsCloud
+            pairings.phones[index].cloudAlerts = hello.cloudAlerts
         } else if pairingCode?.key.identity == hello.pairingID {
             let phone = CompanionPairings.Phone(id: hello.pairingID, name: hello.deviceName, model: hello.model,
-                                                pairedAt: now, lastSeen: now, readsCloud: hello.readsCloud)
+                                                pairedAt: now, lastSeen: now, readsCloud: hello.readsCloud,
+                                                cloudAlerts: hello.cloudAlerts)
             pairings.phones.append(phone)
             justPaired = phone
         } else {

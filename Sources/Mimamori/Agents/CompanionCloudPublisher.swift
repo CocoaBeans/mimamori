@@ -27,9 +27,14 @@ final class CompanionCloudPublisher {
 
     /// What keeps the records from being written, in a sentence; nil once a write succeeds.
     var onProblem: ((String?) -> Void)?
+    /// Phones connected to the Mac now, by pairing id: they hear of changes over the connection,
+    /// so no alert is made for them, which would tell you twice.
+    var connected: Set<String> = []
 
     private struct Phone {
         let seal: CompanionCloudSeal
+        /// The kinds of alert it tells you of; nil for all.
+        var alertKinds: Set<String>?
         var schedule = CompanionCloudSchedule()
         /// Its alerts' names, oldest first.
         var alerts: [String] = []
@@ -58,12 +63,15 @@ final class CompanionCloudPublisher {
     }
 
     /// The phones to write for, with their secrets. A phone that joins gets everything at once.
-    func setPhones(_ keys: [CompanionKey]) {
+    func setPhones(_ keys: [CompanionKey], alertKinds: [String: Set<String>] = [:]) {
         guard Self.isAvailable else { return }
         let ids = Set(keys.map(\.identity))
         phones = phones.filter { ids.contains($0.key) }
-        for key in keys where phones[key.identity] == nil {
-            phones[key.identity] = Phone(seal: CompanionCloudSeal(secret: key.secret))
+        for key in keys {
+            if phones[key.identity] == nil {
+                phones[key.identity] = Phone(seal: CompanionCloudSeal(secret: key.secret))
+            }
+            phones[key.identity]?.alertKinds = alertKinds[key.identity]
         }
         if phones.isEmpty {
             stop()
@@ -85,7 +93,7 @@ final class CompanionCloudPublisher {
                 queue(.status, CompanionCloud.recordName(.status, pairingID: id), CompanionCloudStatus(writtenAt: now, agents: status),
                       phone: id, seal: phone.seal)
             }
-            for alert in writes.alerts {
+            for alert in writes.alerts where !connected.contains(id) && phone.alertKinds?.contains(alert.kind.rawValue) != false {
                 let name = CompanionCloud.newAlertName(pairingID: id)
                 queue(.alert, name, CompanionCloudAlert(alert, postedAt: now), phone: id, seal: phone.seal)
                 phone.alerts.append(name)

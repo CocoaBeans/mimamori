@@ -509,7 +509,8 @@ final class CompanionModel {
             if let watching { send(CompanionMessage(watchActions: watching)) }
             // Saying it reads iCloud is what has the Mac write there for this phone.
             send(CompanionMessage(hello: .init(pairingID: mac.pairingID, deviceName: UIDevice.current.name,
-                                               model: Self.model, readsCloud: CompanionCloudReader.isAvailable)))
+                                               model: Self.model, readsCloud: CompanionCloudReader.isAvailable,
+                                               cloudAlerts: notifier.wantedKinds)))
         case .waiting(let error), .failed(let error):
             lost(connection, mac: mac, reason: reason(for: error, mac: mac))
         case .cancelled:

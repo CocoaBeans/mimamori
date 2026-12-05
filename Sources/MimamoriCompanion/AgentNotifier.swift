@@ -110,6 +110,12 @@ final class AgentNotifier: NSObject, UNUserNotificationCenterDelegate {
         center.add(UNNotificationRequest(identifier: Self.answerFailedID, content: content, trigger: nil))
     }
 
+    /// The kinds of alert you asked to be told of, so the Mac makes iCloud alerts of only those.
+    var wantedKinds: [String] {
+        let kinds: [CompanionAlerts.Kind] = [.needsYou, .turnFinished, .collision]
+        return kinds.filter { defaults.bool(forKey: Self.setting(for: $0)) }.map(\.rawValue)
+    }
+
     private static func setting(for kind: CompanionAlerts.Kind) -> String {
         switch kind {
         case .needsYou: CompanionNotificationSetting.needsYou
