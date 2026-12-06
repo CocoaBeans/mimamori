@@ -508,7 +508,7 @@ Debug builds of the iPhone app take launch arguments too, for a simulator (`xcru
 The [roadmap](ROADMAP.md) lists what is planned. The larger pieces have plans of their own in [docs/plans](docs/plans):
 
 - Reading an agent's transcript while its hooks are silent, opt-in, so a session without hooks still shows its task and steps ([transcript-adapter.md](docs/plans/transcript-adapter.md)). Its first step is built: a turn already under way when Mimamori starts shows its real start.
-- A Live Activity for the App Store version of the iPhone companion, and notifications for it while it's closed ([iphone-companion.md](docs/plans/iphone-companion.md)). On the same network and over Tailscale it's built, and so is the Live Activity in builds of your own.
+- A Live Activity for the App Store version of the iPhone companion ([iphone-companion.md](docs/plans/iphone-companion.md)). Builds of your own have it already; notifications while the app is closed come through iCloud.
 - Sending review notes to the agent, which picks them up through its hooks, rather than copying them as a prompt ([review-notes.md](docs/plans/review-notes.md)).
 - A history of agent sessions per worktree: what each was asked, what it changed, and a command to resume it ([session-history.md](docs/plans/session-history.md)).
 
