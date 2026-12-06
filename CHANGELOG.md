@@ -8,6 +8,15 @@ the ones the update window and the release page show, are in [docs/releases](doc
 
 ## [Unreleased]
 
+### Added
+
+- **The iPhone companion away from home, through iCloud**, in builds signed for Mimamori's iCloud
+  container: the iPhone shows your agents as the Mac last wrote them, tells you when one needs you
+  even with the app closed, and sends Allow, Deny and answers back, all encrypted with the
+  pairing's key ([#124](https://github.com/CocoaBeans/mimamori/pull/124),
+  [#125](https://github.com/CocoaBeans/mimamori/pull/125),
+  [#126](https://github.com/CocoaBeans/mimamori/pull/126)).
+
 ## [1.6.1] - 2026-11-22
 
 ### Added
