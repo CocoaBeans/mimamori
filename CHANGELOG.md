@@ -8,6 +8,12 @@ the ones the update window and the release page show, are in [docs/releases](doc
 
 ## [Unreleased]
 
+### Changed
+
+- **The iPhone's Live Activity follows what just happened**: unless an agent needs you, its top row
+  and the Dynamic Island show the agent whose state changed last, such as one that just started or
+  finished a turn, instead of the first alphabetically.
+
 ## [1.7.0] - 2026-12-06
 
 ### Added

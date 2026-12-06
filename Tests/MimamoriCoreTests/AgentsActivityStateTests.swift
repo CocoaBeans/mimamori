@@ -7,9 +7,10 @@ struct AgentsActivityStateTests {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
     private func agent(_ state: AgentWidgetSnapshot.State, path: String = "/repo/main", task: String? = "Add a cart",
-                       steps: [AgentWidgetSnapshot.Step] = [], status: String = "working · Edit") -> AgentWidgetSnapshot.Agent {
+                       steps: [AgentWidgetSnapshot.Step] = [], status: String = "working · Edit",
+                       since: TimeInterval = 0) -> AgentWidgetSnapshot.Agent {
         .init(worktreePath: path, repository: "shop", worktree: (path as NSString).lastPathComponent, agent: "Claude Code",
-              state: state, status: status, since: now, task: task, steps: steps)
+              state: state, status: status, since: now.addingTimeInterval(since), task: task, steps: steps)
     }
 
     @Test func countsEveryAgentButShowsTheFirstFewLeavingEndedOnesOut() {
@@ -24,6 +25,71 @@ struct AgentsActivityStateTests {
         #expect(state.total == 4)
         #expect(state.featured?.worktree == "a")
         #expect(state.summary == "1 needs you · 2 working")
+    }
+
+    /// The agent that changed state last goes on top, even from past the rows shown; the rest keep
+    /// the Mac's order.
+    @Test func featuresTheAgentThatChangedLast() {
+        let agents = [
+            agent(.working, path: "/repo/a", since: -600), agent(.working, path: "/repo/b", since: -300),
+            agent(.ready, path: "/repo/c", since: -900), agent(.ready, path: "/repo/d", since: -5),
+        ]
+        var changes = AgentStateChanges()
+        changes.note(agents)
+        let state = AgentsActivityState(snapshot: AgentWidgetSnapshot(writtenAt: now, agents: agents), connected: true,
+                                        changedAt: changes.changedAt)
+        #expect(state.featured?.worktree == "d")
+        #expect(state.agents.map(\.worktree) == ["d", "a", "b"])
+        #expect(state.total == 4)
+    }
+
+    /// The Mac's `since` moves on with each tool call; only a change of state moves an agent up, so
+    /// two working agents don't swap places with every step.
+    @Test func onlyAChangeOfStateMovesAnAgentUp() {
+        var changes = AgentStateChanges()
+        changes.note([agent(.working, path: "/repo/a", since: -600), agent(.working, path: "/repo/b", since: -300)])
+        #expect(changes.changedAt["/repo/b"] == now.addingTimeInterval(-300))
+
+        // a's next tool call: still working, so it keeps its time and b stays on top.
+        changes.note([agent(.working, path: "/repo/a", since: -1), agent(.working, path: "/repo/b", since: -300)])
+        #expect(changes.changedAt["/repo/a"] == now.addingTimeInterval(-600))
+        let stepped = AgentsActivityState(
+            snapshot: AgentWidgetSnapshot(writtenAt: now, agents: [agent(.working, path: "/repo/a"), agent(.working, path: "/repo/b")]),
+            connected: true, changedAt: changes.changedAt)
+        #expect(stepped.featured?.worktree == "b")
+
+        // a finishes its turn: that's a change, and it goes on top.
+        let finished = [agent(.ready, path: "/repo/a", since: 0), agent(.working, path: "/repo/b", since: -2)]
+        changes.note(finished)
+        let state = AgentsActivityState(snapshot: AgentWidgetSnapshot(writtenAt: now, agents: finished), connected: true,
+                                        changedAt: changes.changedAt)
+        #expect(state.featured?.worktree == "a")
+
+        // Gone from the snapshot, it's forgotten.
+        changes.note([agent(.working, path: "/repo/b", since: -2)])
+        #expect(changes.changedAt.keys.sorted() == ["/repo/b"])
+    }
+
+    /// While an agent needs you, it stays on top however recently another changed.
+    @Test func whoNeedsYouStaysOnTop() {
+        let agents = [
+            agent(.needsYou, path: "/repo/a", since: -600), agent(.needsYou, path: "/repo/b", since: -60),
+            agent(.working, path: "/repo/c", since: -5),
+        ]
+        var changes = AgentStateChanges()
+        changes.note(agents)
+        let state = AgentsActivityState(snapshot: AgentWidgetSnapshot(writtenAt: now, agents: agents), connected: true,
+                                        changedAt: changes.changedAt)
+        #expect(state.agents.map(\.worktree) == ["a", "b", "c"])
+    }
+
+    /// Changed at the same moment, or not known at all, the Mac's first stays first.
+    @Test func tiesAndUnknownAgentsKeepTheMacsOrder() {
+        let agents = [agent(.working, path: "/repo/a"), agent(.working, path: "/repo/b", since: 60)]
+        let snapshot = AgentWidgetSnapshot(writtenAt: now, agents: agents)
+        #expect(AgentsActivityState(snapshot: snapshot, connected: true).featured?.worktree == "a")
+        let tied = ["/repo/a": now, "/repo/b": now]
+        #expect(AgentsActivityState(snapshot: snapshot, connected: true, changedAt: tied).featured?.worktree == "a")
     }
 
     /// Who needs you goes out at once; a step moving on waits for the next routine update.

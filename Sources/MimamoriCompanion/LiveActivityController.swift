@@ -40,6 +40,8 @@ final class LiveActivityController {
     private var activity: Activity<AgentsActivityAttributes>?
     private var startedAt: Date?
     private var latest: AgentsActivityState?
+    /// When each agent last changed state, to feature the latest.
+    private var changes = AgentStateChanges()
     private var sent: AgentsActivityState?
     private var sending: Task<Void, Never>?
     /// Whether the update waiting in `sending` is an urgent one.
@@ -98,7 +100,9 @@ final class LiveActivityController {
             end()
             return
         }
-        let state = AgentsActivityState(snapshot: snapshot, connected: connected)
+        // No snapshot is nothing heard yet, not every agent gone.
+        if let snapshot { changes.note(snapshot.agents) }
+        let state = AgentsActivityState(snapshot: snapshot, connected: connected, changedAt: changes.changedAt)
         if let activity, activity.attributes.macName != macName || isDueForRenewal {
             BackgroundLog.shared.add(.liveActivity, isDueForRenewal ? "Renewing the Live Activity before iOS's 8 hours run out"
                                                                    : "Another Mac: starting its own Live Activity")

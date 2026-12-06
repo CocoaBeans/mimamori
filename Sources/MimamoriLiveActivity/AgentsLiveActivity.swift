@@ -89,8 +89,8 @@ struct AgentsActivityView: View {
         }
     }
 
-    /// The Mac and its summary over the most pressing agent, with what it's doing, and a line for
-    /// each of the next. The Lock Screen gives a Live Activity 160 points at most.
+    /// The Mac and its summary over the featured agent, with what it's doing, and a line for each
+    /// of the next. The Lock Screen gives a Live Activity 160 points at most.
     private var medium: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
@@ -117,7 +117,7 @@ struct AgentsActivityView: View {
         .padding(.vertical, 12)
     }
 
-    /// The most pressing agent alone, with the summary under it.
+    /// The featured agent alone, with the summary under it.
     private var small: some View {
         HStack(spacing: 8) {
             FeaturedBadge(state: state, size: 28)
@@ -141,7 +141,7 @@ struct AgentsActivityView: View {
     }
 }
 
-/// The most pressing agent's badge; the app's eye when there is none, crossed out when the phone
+/// The featured agent's badge; the app's eye when there is none, crossed out when the phone
 /// has lost touch with the Mac.
 struct FeaturedBadge: View {
     let state: AgentsActivityState
@@ -160,7 +160,7 @@ struct FeaturedBadge: View {
     }
 }
 
-/// Beside the camera: how many need you, else how long the most pressing agent has worked.
+/// Beside the camera: how many need you, else how long the featured agent has worked.
 struct CompactTrailing: View {
     let state: AgentsActivityState
 
@@ -226,7 +226,7 @@ struct SummaryText: View {
     }
 }
 
-/// The most pressing agent: its badge, worktree and agent, its task or status, and its timer.
+/// The featured agent: its badge, worktree and agent, its task or status, and its timer.
 struct FeaturedRow: View {
     let agent: AgentWidgetSnapshot.Agent
 

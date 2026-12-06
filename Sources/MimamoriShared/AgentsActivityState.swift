@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the iPhone companion's Live Activity shows: the most pressing agents, cut down to fit an
+/// What the iPhone companion's Live Activity shows: a few agents, cut down to fit an
 /// update, and how many need you and are working. ActivityKit refuses an update over 4 KB, and
 /// the Lock Screen has room for a few rows, so it carries no cards or permission requests.
 public struct AgentsActivityState: Codable, Sendable, Hashable {
@@ -10,7 +10,7 @@ public struct AgentsActivityState: Codable, Sendable, Hashable {
     public static let rows = 3
     static let textLength = 80
 
-    /// The agents not ended, the most pressing first, as the Mac orders them; at most `rows`.
+    /// The agents not ended, as `featuringLatest` orders them; at most `rows`.
     public var agents: [AgentWidgetSnapshot.Agent]
     public var needingYou: Int
     /// Working, or busy as seen from its process.
@@ -29,9 +29,11 @@ public struct AgentsActivityState: Codable, Sendable, Hashable {
         self.connected = connected
     }
 
-    public init(snapshot: AgentWidgetSnapshot?, connected: Bool) {
+    /// `changedAt` says when each agent, by id, last changed state (`AgentStateChanges`); the one
+    /// that changed last goes on top.
+    public init(snapshot: AgentWidgetSnapshot?, connected: Bool, changedAt: [String: Date] = [:]) {
         let live = (snapshot?.agents ?? []).filter { $0.state != .ended }
-        let shown = live.prefix(Self.rows).map(Self.trimmed)
+        let shown = Self.featuringLatest(live, changedAt: changedAt).prefix(Self.rows).map(Self.trimmed)
         self.init(agents: Array(shown),
                   needingYou: live.filter { $0.state == .needsYou }.count,
                   working: live.filter { $0.state == .working || $0.state == .running }.count,
@@ -40,8 +42,24 @@ public struct AgentsActivityState: Codable, Sendable, Hashable {
         fitBudget()
     }
 
-    /// The agent the Dynamic Island shows: the most pressing.
+    /// The agent the Dynamic Island and the top row show: one that needs you, else the one that
+    /// changed state last.
     public var featured: AgentWidgetSnapshot.Agent? { agents.first }
+
+    /// `agents` in the Mac's order, with the one that changed state last moved to the top, so the
+    /// Lock Screen follows what just happened rather than the alphabet. While one needs you, the
+    /// Mac's order stands: it puts whoever has waited longest on you first. The rest keep their
+    /// places, so the rows change only when an agent's state does, which goes out at once anyway.
+    /// Agents `changedAt` doesn't know, and ties, keep the Mac's order.
+    static func featuringLatest(_ agents: [AgentWidgetSnapshot.Agent],
+                                changedAt: [String: Date]) -> [AgentWidgetSnapshot.Agent] {
+        func changed(_ index: Int) -> Date { changedAt[agents[index].id] ?? .distantPast }
+        guard !agents.contains(where: { $0.state == .needsYou }),
+              let latest = agents.indices.max(by: { changed($0) < changed($1) }) else { return agents }
+        var ordered = agents
+        ordered.insert(ordered.remove(at: latest), at: 0)
+        return ordered
+    }
 
     /// Whether going from `old` to this should reach the Lock Screen at once: who needs you, the
     /// connection, which agents are shown, or one of them changing state (working, ready, needs
@@ -107,5 +125,32 @@ public struct AgentsActivityState: Codable, Sendable, Hashable {
         while encodedSize > Self.byteBudget, !agents.isEmpty {
             agents.removeLast()
         }
+    }
+}
+
+/// When each agent last changed state, as the phone saw the Mac's snapshots: working, ready, needs
+/// you. The Mac's `since` moves on with each tool call, as each is an activity of its own there,
+/// so featuring by it would swap the Live Activity's top row every few seconds between two
+/// working agents, each swap an urgent update iOS would soon stop taking.
+public struct AgentStateChanges: Sendable, Hashable {
+    private var states: [String: AgentWidgetSnapshot.State] = [:]
+    /// By agent id, the agents in the last snapshot noted.
+    public private(set) var changedAt: [String: Date] = [:]
+
+    public init() {}
+
+    /// Notes `agents`, the latest snapshot's. An agent seen for the first time, or in a new state,
+    /// changed at its `since`, the Mac's time for entering that state; one still in the same state
+    /// keeps the time it had. Agents gone from the snapshot are forgotten.
+    public mutating func note(_ agents: [AgentWidgetSnapshot.Agent]) {
+        var states: [String: AgentWidgetSnapshot.State] = [:]
+        var changedAt: [String: Date] = [:]
+        for agent in agents {
+            states[agent.id] = agent.state
+            let kept = self.states[agent.id] == agent.state ? self.changedAt[agent.id] : nil
+            changedAt[agent.id] = kept ?? agent.since
+        }
+        self.states = states
+        self.changedAt = changedAt
     }
 }
