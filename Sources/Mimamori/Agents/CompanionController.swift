@@ -61,6 +61,12 @@ final class CompanionController {
         publisher.onPort = { [weak self] port in self?.listening(on: port) }
         publisher.reach = { [weak self] in self?.reach }
         cloud.onProblem = { [weak self] problem in self?.cloudProblem = problem }
+        cloud.onAnswer = { [weak self] answer, pairingID in
+            guard let result = self?.answered(answer, pairingID: pairingID) else { return }
+            if !result.accepted {
+                Log.companion.notice("Turned down an answer from iCloud: \(result.reason ?? "-", privacy: .public)")
+            }
+        }
     }
 
     /// Where a paired phone can reach this Mac away from its network: its tailnet addresses, read

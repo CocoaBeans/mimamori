@@ -5,7 +5,8 @@ import Security
 
 /// Writes paired phones' records in iCloud (`CompanionCloud`), for a phone away from home: each
 /// phone's status and alerts as soon as `CompanionCloudSchedule` says, and its snapshot when it's
-/// due, all sealed with that phone's secret, in one request for every phone.
+/// due, all sealed with that phone's secret, in one request for every phone. While a request
+/// waits, it also looks for the phones' answers every few seconds.
 ///
 /// A copy of Mimamori that isn't signed for the container, as one signed ad hoc, never touches
 /// CloudKit, which would stop the app.
@@ -16,6 +17,10 @@ final class CompanionCloudPublisher {
     /// An alert that couldn't be written in this long is old news, and is dropped.
     private static let alertsExpireAfter: TimeInterval = 10 * 60
     private static let retryAfter: TimeInterval = 30
+    /// How often to look for answers while a request waits: well inside Claude Code's 590 s.
+    private static let answersEvery: TimeInterval = 2
+    /// An answer older than this was for a request long gone, as Claude Code waits 590 s at most.
+    private static let answersExpireAfter: TimeInterval = 10 * 60
 
     /// Whether this copy is signed with the container's entitlement, so CloudKit may be used.
     static let isAvailable: Bool = {
@@ -30,6 +35,9 @@ final class CompanionCloudPublisher {
     /// Phones connected to the Mac now, by pairing id: they hear of changes over the connection,
     /// so no alert is made for them, which would tell you twice.
     var connected: Set<String> = []
+    /// A phone's answer from iCloud, with the pairing whose key sealed it; for the controller to
+    /// check and settle, as an answer over the connection.
+    var onAnswer: ((CompanionMessage.Answer, _ pairingID: String) -> Void)?
 
     private struct Phone {
         let seal: CompanionCloudSeal
@@ -52,6 +60,9 @@ final class CompanionCloudPublisher {
     private var snapshotTask: Task<Void, Never>?
     private var retryTask: Task<Void, Never>?
     private var accountObserver: NSObjectProtocol?
+    private var answerPoll: Task<Void, Never>?
+    /// Where the last look at the zone left off, archived, so the next sees only what's new.
+    private var zoneToken: Data?
 
     init() {
         guard Self.isAvailable else { return }
@@ -107,6 +118,7 @@ final class CompanionCloudPublisher {
         }
         write()
         if let due { scheduleSnapshot(at: due) }
+        lookForAnswers(agents.contains { $0.permissionRequest != nil })
     }
 
     /// A phone was unpaired: its records go, so nothing of it stays in iCloud.
@@ -130,6 +142,51 @@ final class CompanionCloudPublisher {
         snapshotDue = nil
         retryTask?.cancel()
         retryTask = nil
+        lookForAnswers(false)
+    }
+
+    // MARK: Answers
+
+    /// Looks for answers every few seconds while `waiting`, for a request to answer.
+    private func lookForAnswers(_ waiting: Bool) {
+        guard waiting, !phones.isEmpty else {
+            answerPoll?.cancel()
+            answerPoll = nil
+            return
+        }
+        guard answerPoll == nil else { return }
+        answerPoll = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.readAnswers()
+                try? await Task.sleep(for: .seconds(Self.answersEvery))
+            }
+        }
+    }
+
+    private func readAnswers() async {
+        let changes = await Self.fetchAnswers(since: zoneToken)
+        guard !Task.isCancelled else { return }
+        switch changes {
+        case .found(let answers, let token):
+            zoneToken = token
+            let now = Date()
+            for found in answers {
+                // Done with, taken or not: an answer counts once.
+                deleting.insert(found.name)
+                guard CompanionCloud.isAnswer(found.name, from: found.phone), let seal = phones[found.phone]?.seal,
+                      let opened = try? seal.open(CompanionCloudAnswer.self, from: found.payload, recordName: found.name),
+                      now.timeIntervalSince(opened.writtenAt) < Self.answersExpireAfter else {
+                    Log.companion.notice("Ignored an iCloud answer that isn't a paired phone's, or is old")
+                    continue
+                }
+                onAnswer?(opened.answer, found.phone)
+            }
+            if !answers.isEmpty { write() }
+        case .startOver:
+            zoneToken = nil
+        case .failed:
+            break
+        }
     }
 
     // MARK: Writing
@@ -249,6 +306,49 @@ final class CompanionCloudPublisher {
     }
 
     // MARK: CloudKit
+
+    fileprivate struct FoundAnswer: Sendable {
+        var name: String
+        var phone: String
+        var payload: Data
+    }
+
+    fileprivate enum AnswerChanges: Sendable {
+        case found([FoundAnswer], token: Data?)
+        /// The token is too old for iCloud: look at the whole zone again.
+        case startOver
+        case failed
+    }
+
+    /// The answers made since `tokenData`, kept apart from the main actor like `send`.
+    nonisolated private static func fetchAnswers(since tokenData: Data?) async -> AnswerChanges {
+        let database = CKContainer(identifier: CompanionCloud.containerID).privateCloudDatabase
+        let zoneID = CKRecordZone.ID(zoneName: CompanionCloud.zoneName)
+        var token = tokenData.flatMap { try? NSKeyedUnarchiver.unarchivedObject(ofClass: CKServerChangeToken.self, from: $0) }
+        var found: [FoundAnswer] = []
+        do {
+            var more = true
+            while more {
+                let changes = try await database.recordZoneChanges(inZoneWith: zoneID, since: token)
+                for result in changes.modificationResultsByID.values {
+                    guard case .success(let modification) = result,
+                          modification.record.recordType == CompanionCloud.Kind.answer.rawValue,
+                          let phone = modification.record[CompanionCloud.Field.phone] as? String,
+                          let payload = modification.record[CompanionCloud.Field.payload] as? Data else { continue }
+                    found.append(FoundAnswer(name: modification.record.recordID.recordName, phone: phone, payload: payload))
+                }
+                token = changes.changeToken
+                more = changes.moreComing
+            }
+            let data = token.flatMap { try? NSKeyedArchiver.archivedData(withRootObject: $0, requiringSecureCoding: true) }
+            return .found(found, token: data)
+        } catch let error as CKError where error.code == .changeTokenExpired {
+            return .startOver
+        } catch {
+            // No zone yet, signed out, offline: the next look tries again.
+            return .failed
+        }
+    }
 
     fileprivate struct SendResult: Sendable {
         enum Outcome: Sendable {

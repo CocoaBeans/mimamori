@@ -73,7 +73,12 @@ private final class Delivery: @unchecked Sendable {
         var info = content.userInfo
         info["kind"] = alert.kind
         info["alertID"] = alert.id
-        if let requestID = alert.requestID { info["requestID"] = requestID }
+        if let requestID = alert.requestID {
+            info["requestID"] = requestID
+            // Allow and Deny, as the app's own notifications of a request have
+            // (AgentNotifier.permissionCategory); the app sends the answer through iCloud.
+            content.categoryIdentifier = "permissionRequest"
+        }
         content.userInfo = info
         handler(content)
     }

@@ -8,7 +8,9 @@ import Foundation
 /// Per paired phone, the Mac keeps a `Status` (the agents that need you, and their requests) and a
 /// `Snapshot` (every agent, as the cards draw them), overwritten as they change, and makes an
 /// `Alert` each time the phone should tell you something. The phone's push fires on new alerts
-/// only, so a request answered on the Mac changes the status without a sound.
+/// only, so a request answered on the Mac changes the status without a sound. The phone makes an
+/// `Answer` for each Allow, Deny or set of answers it gives away from home, which the Mac acts on
+/// and deletes.
 public enum CompanionCloud {
     public static let containerID = "iCloud.com.kevinross.Mimamori"
     public static let zoneName = "Mimamori"
@@ -24,6 +26,7 @@ public enum CompanionCloud {
         case status = "Status"
         case snapshot = "Snapshot"
         case alert = "Alert"
+        case answer = "Answer"
     }
 
     /// The records' fields. The payload is sealed; the rest is there to find records by.
@@ -43,6 +46,17 @@ public enum CompanionCloud {
     /// subscription fires on.
     public static func newAlertName(pairingID: String) -> String {
         "\(Kind.alert.rawValue)-\(pairingID)-\(UUID().uuidString)"
+    }
+
+    /// A new answer's name: "Answer-<pairing id>-<uuid>", so the record says whose it is.
+    public static func newAnswerName(pairingID: String) -> String {
+        "\(Kind.answer.rawValue)-\(pairingID)-\(UUID().uuidString)"
+    }
+
+    /// Whether `recordName` is an answer from `pairingID`'s phone.
+    public static func isAnswer(_ recordName: String, from pairingID: String) -> Bool {
+        let prefix = "\(Kind.answer.rawValue)-\(pairingID)-"
+        return recordName.hasPrefix(prefix) && UUID(uuidString: String(recordName.dropFirst(prefix.count))) != nil
     }
 }
 
@@ -127,6 +141,19 @@ public struct CompanionCloudAlert: Codable, Sendable, Hashable {
         thread = alert.thread
         requestID = alert.requestID
         self.postedAt = postedAt
+    }
+}
+
+/// What an `Answer` record holds: a phone's answer to a request, as it would send it on the network.
+/// Sealed with the phone's key under the record's name, which names the phone, so it proves which
+/// paired phone gave it, as the connection's challenge does.
+public struct CompanionCloudAnswer: Codable, Sendable, Equatable {
+    public var answer: CompanionMessage.Answer
+    public var writtenAt: Date
+
+    public init(answer: CompanionMessage.Answer, writtenAt: Date) {
+        self.answer = answer
+        self.writtenAt = writtenAt
     }
 }
 

@@ -657,6 +657,19 @@ final class CompanionModel {
         }
     }
 
+    /// Whether an answer can go through iCloud while the Mac can't be reached.
+    var answersThroughCloud: Bool {
+        CompanionCloudReader.isAvailable && demo == nil && chosen.map { keychain.key(for: $0.pairingID) != nil } == true
+    }
+
+    /// Leaves `answer` for the Mac in iCloud. Nil once it's there; otherwise why not.
+    func sendThroughCloud(_ answer: CompanionMessage.Answer) async -> String? {
+        guard let mac = chosen, let key = keychain.key(for: mac.pairingID) else {
+            return "Not connected to \(chosen?.name ?? "your Mac"), so your answer wasn't sent."
+        }
+        return await CompanionCloudReader.send(answer, with: key, macName: mac.name)
+    }
+
     private func subscribeToAlerts(from mac: PairedMac) {
         guard CompanionCloudReader.isAvailable else { return }
         Task { await CompanionCloudReader.subscribe(pairingID: mac.pairingID, macName: mac.name) }

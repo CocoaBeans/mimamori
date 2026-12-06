@@ -63,6 +63,26 @@ struct CompanionCloudTests {
         #expect(first != CompanionCloud.newAlertName(pairingID: "p"))
     }
 
+    @Test func anAnswerSaysWhichPhoneGaveItAndOpensOnlyForThatPhone() throws {
+        let name = CompanionCloud.newAnswerName(pairingID: "phone-1")
+        #expect(CompanionCloud.isAnswer(name, from: "phone-1"))
+        #expect(!CompanionCloud.isAnswer(name, from: "phone"))
+        #expect(!CompanionCloud.isAnswer(CompanionCloud.newAlertName(pairingID: "phone-1"), from: "phone-1"))
+
+        let secret = CompanionKey.newSecret()
+        let answer = CompanionCloudAnswer(answer: .init(requestID: "r1", allow: false), writtenAt: start)
+        let sealed = try CompanionCloudSeal(secret: secret).seal(answer, recordName: name)
+        #expect(try CompanionCloudSeal(secret: secret).open(CompanionCloudAnswer.self, from: sealed, recordName: name) == answer)
+        // Another phone's key, or renamed as another phone's answer.
+        #expect(throws: (any Error).self) {
+            try CompanionCloudSeal(secret: CompanionKey.newSecret()).open(CompanionCloudAnswer.self, from: sealed, recordName: name)
+        }
+        let renamed = CompanionCloud.newAnswerName(pairingID: "phone-2")
+        #expect(throws: (any Error).self) {
+            try CompanionCloudSeal(secret: secret).open(CompanionCloudAnswer.self, from: sealed, recordName: renamed)
+        }
+    }
+
     // MARK: Schedule
 
     @Test func theFirstUpdateWritesEverythingButAnnouncesNothing() {

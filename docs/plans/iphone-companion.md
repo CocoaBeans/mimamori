@@ -215,9 +215,10 @@ that they read them (`Hello.readsCloud`), so nothing is written for a phone from
 
 **Encrypted with the pairing's key.** Each record's payload is sealed with AES-GCM under a key
 derived (HKDF) from that phone's pairing secret, so Apple stores only ciphertext, and a phone
-reads only its own records. That's why there's one record per paired phone. An `Answer` carries
-the same proof the connection's challenge does (`CompanionProof`), over its request id and a fresh
-nonce, so the Mac takes it only from the phone it names, and only once.
+reads only its own records. That's why there's one record per paired phone. An `Answer` is sealed
+the same way under its record's name, which names the phone, so opening it with that phone's key
+proves the phone gave it, as the connection's `CompanionProof` does. It counts once: the Mac
+deletes it, and a request it settled no longer waits.
 
 **Notifications.** The phone subscribes to new `Alert` records with its id (`CKQuerySubscription`,
 fired on creation) with a visible push whose text is generic ("An agent needs you"), since Apple
@@ -225,10 +226,10 @@ can't read the payload. A Notification Service Extension decrypts the record and
 agent, the tool and the command, with Allow and Deny on it as today's local notifications have.
 Answering from the notification writes an `Answer`.
 
-**Answers on the Mac.** The Mac subscribes to `Answer` records too (a silent push to a running
-Mimamori), and while a request waits it also looks every few seconds, in case a push is late. Both
-end well inside Claude Code's 590 s wait. Answers go through `CompanionAnswerCheck` as the direct
-connection's do.
+**Answers on the Mac.** While a request waits, the Mac looks at the zone's changes every two
+seconds for `Answer` records, well inside Claude Code's 590 s wait, and deletes each once it has
+acted on it. Answers go through `CompanionAnswerCheck` as the direct connection's do. A silent push
+to the Mac on new answers could replace the looking later; two seconds hasn't needed it.
 
 **The away view.** Opened away from home, the app shows the latest `Snapshot` and fetches it again
 every few seconds while it's open, with "as of" the time the Mac wrote it. So it's nearly live, not

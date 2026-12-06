@@ -64,6 +64,30 @@ enum CompanionCloudReader {
         }
     }
 
+    /// Leaves `answer` for the Mac in iCloud, sealed with the pairing's key, which proves this
+    /// phone gave it. Nil once it's there; otherwise why not.
+    static func send(_ answer: CompanionMessage.Answer, with key: CompanionKey, macName: String) async -> String? {
+        let name = CompanionCloud.newAnswerName(pairingID: key.identity)
+        let payload: Data
+        do {
+            payload = try CompanionCloudSeal(secret: key.secret).seal(CompanionCloudAnswer(answer: answer, writtenAt: Date()), recordName: name)
+        } catch {
+            return "Couldn't seal your answer: \(error.localizedDescription)"
+        }
+        let record = CKRecord(recordType: CompanionCloud.Kind.answer.rawValue, recordID: CKRecord.ID(recordName: name, zoneID: zoneID))
+        record[CompanionCloud.Field.payload] = payload as NSData
+        record[CompanionCloud.Field.writtenAt] = Date() as NSDate
+        record[CompanionCloud.Field.phone] = key.identity as NSString
+        do {
+            _ = try await database.modifyRecords(saving: [record], deleting: [])
+            return nil
+        } catch let error as CKError where error.code == .notAuthenticated {
+            return "Sign in to iCloud with the same Apple ID as \(macName) to answer from here."
+        } catch {
+            return "Couldn't reach \(macName) through iCloud, so your answer wasn't sent: \(error.localizedDescription)"
+        }
+    }
+
     private static func subscriptionID(_ pairingID: String) -> String { "alerts-\(pairingID)" }
 
     /// Asks iCloud to push a notification each time the Mac makes an alert for this phone. Apple

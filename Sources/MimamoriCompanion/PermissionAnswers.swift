@@ -26,7 +26,8 @@ enum CompanionReply: Equatable {
 
 /// Allow, Deny and answers from the phone. Allow runs a command on the Mac, and an answer can set
 /// off as much, so both ask for Face ID or the passcode first; Deny is one tap. Each goes over the
-/// open connection, and the Mac settles the request only if it still waits.
+/// open connection, or through iCloud when the Mac can't be reached, and the Mac settles the
+/// request only if it still waits.
 extension CompanionModel {
     private static let log = Logger(subsystem: "com.kevinross.Mimamori.Companion", category: "answers")
     /// How long to wait for the Mac to say what became of an answer.
@@ -34,6 +35,8 @@ extension CompanionModel {
     /// How long a notification's action waits for the connection to come back: finding the Mac
     /// again can take one failed try of 10 s, and iOS gives an action about 30 s.
     private static let reconnectTimeout: TimeInterval = 20
+    /// How long to look for the Mac before answering through iCloud: at home it's found sooner.
+    private static let cloudFallbackAfter: TimeInterval = 4
 
     /// Answers `request` from its card.
     func answer(_ request: AgentWidgetSnapshot.PermissionRequest, _ reply: CompanionReply) async {
@@ -60,12 +63,13 @@ extension CompanionModel {
 
     /// A notification's Allow or Deny. iOS has had the phone unlocked for Allow already. The
     /// connection may be down, if iOS suspended the app: reconnect for a moment, then let go again.
+    /// Away from home, iCloud takes it once the Mac isn't found quickly.
     /// Nil once the Mac took it; otherwise why not.
     func answerFromNotification(requestID: String, allow: Bool) async -> String? {
         let wasConnected = connectedMac != nil
         if !wasConnected {
             resume()
-            let deadline = Date().addingTimeInterval(Self.reconnectTimeout)
+            let deadline = Date().addingTimeInterval(answersThroughCloud ? Self.cloudFallbackAfter : Self.reconnectTimeout)
             while connectedMac == nil, Date() < deadline {
                 try? await Task.sleep(for: .milliseconds(200))
             }
@@ -85,7 +89,15 @@ extension CompanionModel {
             return answerDemo(requestID: requestID, allow: allow)
         }
         let mac = chosen?.name ?? "your Mac"
-        guard connectedMac != nil else { return "Not connected to \(mac), so your answer wasn't sent." }
+        guard connectedMac != nil else {
+            guard answersThroughCloud else { return "Not connected to \(mac), so your answer wasn't sent." }
+            // The Mac acts on it within a few seconds; the next status says it's settled.
+            let failure = await sendThroughCloud(.init(requestID: requestID, allow: allow, answers: answers))
+            if failure == nil {
+                Self.log.notice("Left \(answers != nil ? "answers" : allow ? "Allow" : "Deny", privacy: .public) in iCloud for request \(requestID, privacy: .public)")
+            }
+            return failure
+        }
         guard await sendNow(CompanionMessage(answer: .init(requestID: requestID, allow: allow, answers: answers))) else {
             return "Couldn't reach \(mac), so your answer wasn't sent."
         }
