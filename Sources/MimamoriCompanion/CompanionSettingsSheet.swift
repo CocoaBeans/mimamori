@@ -16,6 +16,7 @@ struct CompanionSettingsSheet: View {
     @AppStorage(LiveActivitySetting.shows) private var showsLiveActivity = true
     @AppStorage(ScreenKeeper.keepsScreenOn) private var keepsScreenOn = false
     @AppStorage(ScreenKeeper.onlyWhileCharging) private var onlyWhileCharging = true
+    @AppStorage(TailscaleSetting.uses) private var usesTailscale = true
     @State private var notificationsDenied = false
     /// Live Activities are off for Mimamori in Settings.
     private var liveActivitiesDenied: Bool { !ActivityAuthorizationInfo().areActivitiesEnabled }
@@ -66,6 +67,15 @@ struct CompanionSettingsSheet: View {
                     } footer: {
                         Text("A Live Activity shows who needs you and who's working, on the Lock Screen, in the Dynamic Island and on an Apple Watch. It needs Stay connected in the background, which keeps it current.")
                     }
+                }
+
+                Section {
+                    Toggle("Connect over Tailscale", isOn: $usesTailscale)
+                        .help("Reach your Mac over Tailscale when it isn't on this network")
+                } footer: {
+                    Text(CompanionCloudReader.isAvailable
+                         ? "When your Mac isn't on this network, Mimamori tries its Tailscale address. Off, it shows your agents through iCloud instead, every few seconds rather than live."
+                         : "When your Mac isn't on this network, Mimamori tries its Tailscale address. Turn this off if you don't use Tailscale.")
                 }
 
                 Section {

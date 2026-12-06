@@ -16,6 +16,16 @@ struct PairedMac: Codable, Hashable, Identifiable {
     var id: String { macID }
 }
 
+/// Whether the phone tries the Mac's Tailscale address when the Mac isn't on its network. On by
+/// default; off for someone without Tailscale, or for whom iCloud is enough.
+enum TailscaleSetting {
+    static let uses = "connectsOverTailscale"
+
+    static func register(in defaults: UserDefaults = .standard) {
+        defaults.register(defaults: [uses: true])
+    }
+}
+
 /// Finds the paired Macs on the network, connects to one and keeps its agents.
 ///
 /// Only paired Macs: the connection is TLS keyed by the pairing's secret, which the Mac checks.
@@ -112,7 +122,11 @@ final class CompanionModel {
         if case .connected(let name) = status { name } else { nil }
     }
 
+    /// Tries the Mac's Tailscale address when it isn't found on this network.
+    var usesTailscale: Bool { defaults.bool(forKey: TailscaleSetting.uses) }
+
     init() {
+        TailscaleSetting.register(in: defaults)
         if let data = defaults.data(forKey: Self.pairedMacsKey),
            let macs = try? JSONDecoder().decode([PairedMac].self, from: data) {
             pairedMacs = macs
@@ -436,7 +450,7 @@ final class CompanionModel {
             return
         }
         let browsing = Date().timeIntervalSince(browsingSince ?? .distantPast)
-        switch CompanionRoute.next(own: foundMacs[mac.macID], others: allServices, reach: mac.reach,
+        switch CompanionRoute.next(own: foundMacs[mac.macID], others: allServices, reach: usesTailscale ? mac.reach : nil,
                                    attempts: attempts, browsing: browsing) {
         case .service(let service):
             // The service by name, not the browse result's endpoint, which is tied to the interface
@@ -679,6 +693,18 @@ final class CompanionModel {
         guard CompanionCloudReader.isAvailable else { return }
         let pairingID = mac.pairingID
         Task { await CompanionCloudReader.unsubscribe(pairingID: pairingID) }
+    }
+
+    /// Tailscale was turned on or off in Settings: off, a connection over it goes, and the phone
+    /// looks on its own network only; on, it tries the long way again.
+    func tailscaleChanged() {
+        guard demo == nil, chosen != nil else { return }
+        if connectedMac != nil, !isAway { return }
+        retry?.cancel()
+        disconnect()
+        attempts = 0
+        if case .unavailable = status { status = .searching }
+        connectToChosen()
     }
 
     /// "iPhone14,7": the model, for the Mac's list.

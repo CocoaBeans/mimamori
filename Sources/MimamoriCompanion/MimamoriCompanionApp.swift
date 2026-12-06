@@ -12,6 +12,7 @@ struct MimamoriCompanionApp: App {
     @State private var screen = ScreenKeeper()
     @AppStorage(ScreenKeeper.keepsScreenOn) private var keepsScreenOn = false
     @AppStorage(ScreenKeeper.onlyWhileCharging) private var onlyWhileCharging = true
+    @AppStorage(TailscaleSetting.uses) private var usesTailscale = true
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -44,6 +45,7 @@ struct MimamoriCompanionApp: App {
                 }
                 // The Mac's pairing code, opened from the Camera.
                 .onOpenURL { url in model.pair(with: url) }
+                .onChange(of: usesTailscale) { model.tailscaleChanged() }
                 .onChange(of: screenStaysOn, initial: true) { _, on in
                     UIApplication.shared.isIdleTimerDisabled = on
                 }
@@ -211,7 +213,7 @@ private struct StatusRow: View {
             PairingHelp(model: model)
         case .searching:
             Label(model.pairing.map { "Finishing pairing: looking for \($0.name) on this network…" }
-                  ?? (model.chosen?.reach != nil
+                  ?? (model.chosen?.reach != nil && model.usesTailscale
                       ? "Looking for \(model.chosen?.name ?? "your Mac") on this network, then over Tailscale…"
                       : "Looking for \(model.chosen?.name ?? "your Mac") on this network…"),
                   systemImage: "magnifyingglass")
