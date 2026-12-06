@@ -106,9 +106,9 @@
 <main>
   <div class="wrap">
     <h1>Privacy Policy</h1>
-    <p class="updated">Mimamori for Mac and Mimamori Companion for iPhone · Updated November 14, 2026</p>
+    <p class="updated">Mimamori for Mac and Mimamori Companion for iPhone · Updated December 6, 2026</p>
 
-    <p class="summary">Mimamori collects nothing about you. There is no account, no analytics, no advertising and no tracking, and no server of ours that your data could reach. What it sees stays on your Mac, and on the iPhones you pair with it.</p>
+    <p class="summary">Mimamori collects nothing about you. There is no account, no analytics, no advertising and no tracking, and no server of ours that your data could reach. What it sees stays on your Mac, and on the iPhones you pair with it. Away from home, they can pass it through your own private iCloud database, encrypted so that only they can read it.</p>
 
     <h2>Mimamori for Mac</h2>
     <p>Mimamori watches the git repositories you add to it, and the coding agents working in them, so it can show you what they change. To do that it:</p>
@@ -116,17 +116,19 @@
       <li><strong>Reads your repositories</strong> with your own <code>git</code>, on your Mac. It never sends their contents anywhere, except to an iPhone you paired (below).</li>
       <li><strong>Hears from your agents</strong> through a socket on your Mac that only your own processes can use.</li>
       <li><strong>Keeps its settings and history on your Mac</strong>, in <code>~/Library/Application Support/Mimamori/</code>: the repositories it watches, your review notes, and the activity feed, kept for the number of days you choose.</li>
+      <li><strong>Writes to your iCloud</strong>, for a paired iPhone that reads it away from home: your agents and what they need from you, in your own private iCloud database, encrypted with that iPhone's key (below).</li>
       <li><strong>Checks for updates</strong>, in official release builds only, by fetching the list of releases from GitHub when you choose Check for Updates, or once a day if you agreed to it. Nothing about you or your Mac is sent with the request. GitHub's own <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">privacy statement</a> covers that request.</li>
     </ul>
 
     <h2>Mimamori Companion for iPhone</h2>
-    <p>The iPhone app shows the agents on your Mac, tells you when one needs you, and lets you answer their requests. It talks only to the Macs you paired it with: over your own network, or, if you use Tailscale, over your tailnet. It talks to nothing else on the internet.</p>
+    <p>The iPhone app shows the agents on your Mac, tells you when one needs you, and lets you answer their requests. It talks only to the Macs you paired it with: over your own network, over your tailnet if you use Tailscale, or through your own private iCloud database. It talks to nothing else on the internet.</p>
     <ul>
       <li><strong>Pairing.</strong> Scanning the code in Mimamori's Settings › iPhone gives your iPhone and your Mac a shared random key. Each keeps it in its Keychain. Every connection between them is encrypted with that key, so nobody else on the network can read what is sent.</li>
       <li><strong>What your Mac sends it.</strong> Your agents and their state, the names of the worktrees they work in, and, if you turn on "Show tasks and steps in widgets" on your Mac, their tasks, steps and changed files. A permission request's command or file is sent so you can see what you would allow.</li>
-      <li><strong>What stays on your iPhone.</strong> The list of Macs you paired, your notification and display settings, and a log of the last three days of what the app did in the background (connections, audio interruptions, the Live Activity), which leaves the iPhone only if you share it. Notifications are made on your iPhone, from what your Mac sends; none come through a server.</li>
+      <li><strong>What stays on your iPhone.</strong> The list of Macs you paired, your notification and display settings, and a log of the last three days of what the app did in the background (connections, audio interruptions, the Live Activity), which leaves the iPhone only if you share it. Notifications are made on your iPhone, from what your Mac sends. Away from home, Apple's push service tells your iPhone a new record is waiting in iCloud, and your iPhone fills in the notification itself: the push carries none of its text.</li>
       <li><strong>Face ID.</strong> Before you allow an agent's request or answer its question, iOS asks for Face ID or your passcode. The app only learns whether you passed; your face data never leaves Apple's Secure Enclave.</li>
       <li><strong>Tailscale.</strong> If your Mac is on a tailnet, it tells your paired iPhone its tailnet address, so the iPhone can reach it away from home. The address is kept with the pairing on your iPhone, and the connection stays encrypted with the pairing's key. Tailscale's own <a href="https://tailscale.com/privacy-policy">privacy policy</a> covers the tailnet.</li>
+      <li><strong>iCloud.</strong> When your iPhone can't reach your Mac, your Mac leaves your agents' state, the notifications you'd get, and nothing more, in the private iCloud database of the Apple Account both are signed in to, and your iPhone leaves your answers there. Each record is encrypted with the pairing's key before it leaves the device, so Apple stores only ciphertext and a random id for the pairing, which nobody else can read, us included. Records are overwritten or deleted as they're used, so only the latest few are kept. Apple's <a href="https://www.apple.com/legal/privacy/">privacy policy</a> covers iCloud.</li>
       <li><strong>Local network.</strong> iOS asks your permission before the app looks for your Mac with Bonjour. It is used for nothing else.</li>
     </ul>
 
@@ -135,7 +137,8 @@
 
     <h2>Removing your data</h2>
     <ul>
-      <li><strong>On your Mac,</strong> Remove… in Settings › iPhone deletes a paired iPhone's key and cuts it off, and Mimamori's Uninstall removes its settings, its history and every paired key.</li>
+      <li><strong>On your Mac,</strong> Remove… in Settings › iPhone deletes a paired iPhone's key and its records in iCloud, and cuts it off, and Mimamori's Uninstall removes its settings, its history and every paired key.</li>
+      <li><strong>In iCloud,</strong> you can delete everything Mimamori keeps there in your iPhone's Settings, under your name › iCloud › Manage Storage.</li>
       <li><strong>On your iPhone,</strong> deleting the app removes everything it keeps.</li>
     </ul>
 

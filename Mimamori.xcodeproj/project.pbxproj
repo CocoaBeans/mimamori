@@ -128,6 +128,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		7A1C0000000000000000001B /* MimamoriCompanion-AppStore.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "MimamoriCompanion-AppStore.entitlements"; sourceTree = "<group>"; };
+		7A1C0000000000000000001C /* MimamoriNotificationService-AppStore.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "MimamoriNotificationService-AppStore.entitlements"; sourceTree = "<group>"; };
 		7A1C00000000000000000007 /* MimamoriNotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MimamoriNotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		7A1C0000000000000000001A /* MimamoriNotificationService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "MimamoriNotificationService-Info.plist"; sourceTree = "<group>"; };
 		7A1C00000000000000000001 /* Mimamori.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Mimamori.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -274,9 +276,11 @@
 				7A1C00000000000000000011 /* AppIcon.icns */,
 				7A1C00000000000000000012 /* Info.plist */,
 				7A1C00000000000000000014 /* Mimamori.entitlements */,
+				7A1C0000000000000000001B /* MimamoriCompanion-AppStore.entitlements */,
 				7A1C00000000000000000018 /* MimamoriCompanion-AppStore-Info.plist */,
 				7A1C00000000000000000017 /* MimamoriCompanion-Info.plist */,
 				7A1C00000000000000000019 /* MimamoriLiveActivity-Info.plist */,
+				7A1C0000000000000000001C /* MimamoriNotificationService-AppStore.entitlements */,
 				7A1C0000000000000000001A /* MimamoriNotificationService-Info.plist */,
 				7A1C00000000000000000016 /* MimamoriWidgets-Info.plist */,
 				7A1C00000000000000000015 /* MimamoriWidgets.entitlements */,
@@ -1019,6 +1023,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = "Resources/MimamoriCompanion-AppStore.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Resources/MimamoriCompanion-AppStore-Info.plist";
@@ -1028,6 +1033,7 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MIMAMORI_ICLOUD_CONTAINER = iCloud.com.kevinross.Mimamori;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1143,9 +1149,11 @@
 		7A1C00000000000000000C73 /* AppStore */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "Resources/MimamoriNotificationService-AppStore.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				INFOPLIST_FILE = "Resources/MimamoriNotificationService-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MIMAMORI_ICLOUD_CONTAINER = iCloud.com.kevinross.Mimamori;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

@@ -95,6 +95,9 @@ if [[ $DRY_RUN == 1 ]]; then
 else
   METHOD=app-store-connect DESTINATION=upload
 fi
+# The App Store build uses iCloud, in the environment the released Mac app writes to.
+ICLOUD_OPTION=""
+[[ $CONFIG == AppStore ]] && ICLOUD_OPTION=$'\n  <key>iCloudContainerEnvironment</key><string>Production</string>'
 cat > $OUT/ExportOptions.plist <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -106,7 +109,7 @@ cat > $OUT/ExportOptions.plist <<PLIST
   <key>signingStyle</key><string>automatic</string>
   <key>manageAppVersionAndBuildNumber</key><true/>
   <key>testFlightInternalTestingOnly</key><$INTERNAL_ONLY/>
-  <key>uploadSymbols</key><true/>
+  <key>uploadSymbols</key><true/>$ICLOUD_OPTION
 </dict>
 </plist>
 PLIST

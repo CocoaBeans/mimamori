@@ -2,6 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Set for builds signed with the iCloud container: by the AppStore configuration, or Scripts/add-icloud.sh. -->
+	<key>MimamoriICloudContainer</key>
+	<string>$(MIMAMORI_ICLOUD_CONTAINER)</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

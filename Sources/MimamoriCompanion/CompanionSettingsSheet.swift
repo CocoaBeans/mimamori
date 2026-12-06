@@ -113,7 +113,9 @@ struct CompanionSettingsSheet: View {
                     .help("Ask a question or report a problem on GitHub")
                     .accessibilityHint("Opens Mimamori's issues on GitHub in Safari")
                 } footer: {
-                    Text("Mimamori collects nothing about you: it talks only to the Macs you pair it with.")
+                    Text(CompanionCloudReader.isAvailable
+                         ? "Mimamori collects nothing about you: it talks only to the Macs you pair it with, and through your own iCloud, encrypted with the pairing's key."
+                         : "Mimamori collects nothing about you: it talks only to the Macs you pair it with.")
                 }
             }
             .navigationTitle("Settings")
