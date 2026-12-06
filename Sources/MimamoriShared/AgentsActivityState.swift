@@ -63,7 +63,7 @@ public struct AgentsActivityState: Codable, Sendable, Hashable {
 
     /// Whether going from `old` to this should reach the Lock Screen at once: who needs you, the
     /// connection, which agents are shown, or one of them changing state (working, ready, needs
-    /// you). A step or a task moving on can wait for the next routine update, as iOS limits how
+    /// you) or name (a branch switched). A step or a task moving on can wait for the next routine update, as iOS limits how
     /// often an app may update a Live Activity; the timers count by themselves meanwhile.
     public func isUrgent(comparedTo old: AgentsActivityState?) -> Bool {
         guard let old else { return true }
@@ -71,7 +71,7 @@ public struct AgentsActivityState: Codable, Sendable, Hashable {
             return true
         }
         guard agents.map(\.id) == old.agents.map(\.id) else { return true }
-        return zip(agents, old.agents).contains { $0.state != $1.state }
+        return zip(agents, old.agents).contains { $0.state != $1.state || $0.worktree != $1.worktree }
     }
 
     /// "1 needs you · 2 working", or how many agents there are; "No agents at work" with none.

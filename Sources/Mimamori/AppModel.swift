@@ -662,9 +662,13 @@ final class AppModel {
             sessions[path]?.stop()
             sessions.removeValue(forKey: path)
         }
+        let names = plan.update.map { sessions[$0.path]?.displayName }
         for info in plan.update { sessions[info.path]?.updateInfo(info) }
         for info in plan.create { startSession(for: info, repositoryID: id, git: git) }
         agentHub.setWatchedWorktrees(Array(sessions.keys))
+        // A switched branch renames the agent's row: the widgets and the iPhone show it now, not
+        // with the agent's next event, which for one that's ready may be a long while.
+        if plan.update.map({ sessions[$0.path]?.displayName }) != names { publishWidgets() }
     }
 
     private func startSession(for info: WorktreeInfo, repositoryID: UUID, git: GitClient) {
@@ -1039,6 +1043,10 @@ final class AppModel {
 
     private func record(_ entries: [ActivityEntry]) {
         guard !entries.isEmpty else { return }
+        // A branch switch: list the worktrees again for the row's new name. The repository's watch
+        // sees this in linked worktrees, but not in the main one, whose HEAD is outside it.
+        let switched = Set(entries.filter { $0.kind == .branchChanged }.compactMap { sessions[$0.worktreePath]?.repositoryID })
+        for repository in switched { scheduleRediscovery(for: repository) }
         pendingActivity.append(contentsOf: entries)
         if activityFlush == nil {
             activityFlush = Task { [weak self] in

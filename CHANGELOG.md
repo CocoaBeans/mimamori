@@ -15,6 +15,12 @@ the ones the update window and the release page show, are in [docs/releases](doc
   finished a turn, instead of the first alphabetically
   ([#128](https://github.com/CocoaBeans/mimamori/pull/128)).
 
+### Fixed
+
+- **A switched branch reaches the widgets and the iPhone at once**, its Live Activity included,
+  rather than with the agent's next event; until then, a worktree that left a detached HEAD could
+  still say "detached" ([#129](https://github.com/CocoaBeans/mimamori/pull/129)).
+
 ## [1.7.0] - 2026-12-06
 
 ### Added

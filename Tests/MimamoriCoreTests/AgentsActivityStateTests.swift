@@ -119,6 +119,12 @@ struct AgentsActivityStateTests {
         #expect(two.isUrgent(comparedTo: base))
         let lost = AgentsActivityState(snapshot: AgentWidgetSnapshot(writtenAt: now, agents: [working]), connected: false)
         #expect(lost.isUrgent(comparedTo: base))
+
+        // A branch switched, say from a detached HEAD: urgent too, or "detached" would linger.
+        var renamed = working
+        renamed.worktree = "add-cart"
+        let switched = AgentsActivityState(snapshot: AgentWidgetSnapshot(writtenAt: now, agents: [renamed]), connected: true)
+        #expect(switched.isUrgent(comparedTo: base))
     }
 
     @Test func summarySaysHowManyWhenNoneNeedYouOrWork() {
