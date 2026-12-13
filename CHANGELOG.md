@@ -14,7 +14,7 @@ the ones the update window and the release page show, are in [docs/releases](doc
   Mac isn't visible there, as guest and public networks often block devices from reaching each
   other, with a tip to use the iPhone's Personal Hotspot or Tailscale that you can dismiss. On
   cellular or offline it says so at once, instead of "Looking for your Mac on this network…"
-  ([#PR](https://github.com/CocoaBeans/mimamori/pull/PR)).
+  ([#130](https://github.com/CocoaBeans/mimamori/pull/130)).
 - **The iPhone's Live Activity follows what just happened**: unless an agent needs you, its top row
   and the Dynamic Island show the agent whose state changed last, such as one that just started or
   finished a turn, instead of the first alphabetically
