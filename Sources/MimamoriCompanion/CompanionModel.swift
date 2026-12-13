@@ -58,10 +58,41 @@ final class CompanionModel {
     private(set) var status: Status = .unpaired {
         didSet {
             guard status != oldValue else { return }
+            if status != .searching {
+                stopPatience()
+            } else if oldValue != .searching {
+                startPatience()
+            }
             updateLiveActivity()
             noteConnection()
         }
     }
+
+    /// What the phone is on, which says whether the Mac could be found on the same network at all.
+    enum Link: Equatable {
+        /// Wi-Fi, or a wired network.
+        case local(wifi: Bool)
+        case cellular
+        case offline
+    }
+
+    /// What the status line says while the Mac isn't found, when it can say more than "Looking…".
+    struct SearchNote: Equatable {
+        var title: String
+        var detail: String
+        var symbol: String
+        /// How to connect directly anyway, when there's a way.
+        var tip: String?
+    }
+
+    /// How long the phone looks on a local network before saying the Mac isn't there: at home
+    /// Bonjour finds it within a second or two.
+    private static let patience: TimeInterval = 10
+    private(set) var link: Link = .local(wifi: true)
+    /// The phone has looked on this network for `patience` without finding the Mac.
+    private(set) var lookedLong = false
+    @ObservationIgnored private var patienceTimer: Task<Void, Never>?
+    @ObservationIgnored private let pathMonitor = NWPathMonitor()
     /// The last connection change the background log has, so retries don't repeat it.
     @ObservationIgnored private var lastConnectionNote: String?
     private(set) var snapshot: AgentWidgetSnapshot? {
@@ -136,6 +167,10 @@ final class CompanionModel {
         notifier.answer = { [weak self] requestID, allow in
             await self?.answerFromNotification(requestID: requestID, allow: allow) ?? "Mimamori wasn't ready to answer."
         }
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            MainActor.assumeIsolated { self?.pathChanged(path) }
+        }
+        pathMonitor.start(queue: .main)
     }
 
     /// Starts browsing, which asks for local network access the first time.
@@ -153,6 +188,8 @@ final class CompanionModel {
         browser.start(queue: .main)
         self.browser = browser
         browsingSince = Date()
+        // Back from the background, a wait begun before is long over: Bonjour gets its moment again.
+        if status == .searching { startPatience() }
         if let chosen { subscribeToAlerts(from: chosen) }
         pollCloud()
     }
@@ -190,6 +227,8 @@ final class CompanionModel {
         // finds nothing again: stop it now, and start a new one on return.
         stopBrowsing()
         if case .connected = status { status = .searching }
+        // Time in the background isn't time spent looking: the wait starts again on return.
+        stopPatience()
     }
 
     /// Asks the Mac for a snapshot now.
@@ -625,6 +664,66 @@ final class CompanionModel {
         #endif
         let code = CompanionProof.mac(secret: key.secret, nonce: challenge.nonce, pairingID: pairingID)
         send(CompanionMessage(proof: .init(pairingID: pairingID, mac: code)))
+    }
+
+    // MARK: Not found
+
+    /// What the status line says while looking for the Mac, once there's more to say than that it's
+    /// looking: on Wi-Fi after a while, as a guest or public network may block devices from
+    /// reaching each other; on cellular or offline at once. Nil while Bonjour still has its moment,
+    /// while pairing, or when the phone goes on to Tailscale, which says what went wrong itself.
+    var searchNote: SearchNote? {
+        guard status == .searching, pairing == nil, demo == nil, let mac = chosen else { return nil }
+        if usesTailscale, mac.reach != nil, link != .offline { return nil }
+        let tip = "To connect directly, join this iPhone's Personal Hotspot from the Mac, or sign in to Tailscale on both."
+        switch link {
+        case .local(let wifi):
+            guard lookedLong else { return nil }
+            return SearchNote(title: "\(mac.name) isn't visible on this \(wifi ? "Wi-Fi" : "network")",
+                              detail: "Guest and public networks often block devices from reaching each other. Still looking…",
+                              symbol: "wifi.exclamationmark", tip: tip)
+        case .cellular:
+            return SearchNote(title: "Away from \(mac.name)'s network",
+                              detail: "It connects when you're back on the Mac's Wi-Fi.",
+                              symbol: "antenna.radiowaves.left.and.right", tip: tip)
+        case .offline:
+            return SearchNote(title: "This iPhone is offline",
+                              detail: "It connects when it's back on \(mac.name)'s network.",
+                              symbol: "wifi.slash", tip: nil)
+        }
+    }
+
+    private func pathChanged(_ path: NWPath) {
+        let link: Link = if path.status != .satisfied {
+            .offline
+        } else if path.usesInterfaceType(.wifi) {
+            .local(wifi: true)
+        } else if path.usesInterfaceType(.cellular) {
+            .cellular
+        } else {
+            // Wired, or what a simulator reports: a network the Mac could be on.
+            .local(wifi: false)
+        }
+        guard link != self.link else { return }
+        self.link = link
+        // A new network gets its own moment to find the Mac.
+        if status == .searching { startPatience() }
+    }
+
+    private func startPatience() {
+        stopPatience()
+        patienceTimer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.patience))
+            guard !Task.isCancelled, let self, self.status == .searching else { return }
+            self.lookedLong = true
+        }
+    }
+
+    private func stopPatience() {
+        patienceTimer?.cancel()
+        patienceTimer = nil
+        // Setting it, even to what it was, redraws the status line.
+        if lookedLong { lookedLong = false }
     }
 
     // MARK: iCloud

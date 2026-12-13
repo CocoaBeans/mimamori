@@ -316,6 +316,8 @@ Get **[Mimamori Companion](https://apps.apple.com/app/id6832420977)**, free on t
 2. Choose **Pair iPhone…**, and point the iPhone's Camera at the code. The link opens the iPhone app, which keeps the pairing.
 3. The iPhone finds your Mac over Bonjour (`_mimamori._tcp`) whenever both are on the network, and the Mac sends what changes, on the widgets' rules.
 
+Guest and public Wi-Fi often block devices from reaching each other, so there the iPhone can't find your Mac even on the same network. After a few seconds of looking it says so, and shows what came through [iCloud](#away-from-home-through-icloud) if it can. To connect directly, join the iPhone's Personal Hotspot from the Mac, or use [Tailscale](#away-from-home-over-tailscale). The iPhone suggests both, in a tip you can dismiss with ✕.
+
 #### Building the iPhone app yourself
 
 You need a Mac with Xcode 16.4 or later, an iPhone on iOS 18 or later, and an Apple ID. A free one works: the app uses no capability that needs a paid Apple Developer Program membership. But iOS stops opening an app signed by a free account after 7 days, until you build it again. With a membership, it lasts a year.

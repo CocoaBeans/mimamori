@@ -207,16 +207,25 @@ private struct StatusRow: View {
         }
     }
 
+    /// Still looking for the Mac, and where.
+    private var looking: some View {
+        Label(model.pairing.map { "Finishing pairing: looking for \($0.name) on this network…" }
+              ?? (model.chosen?.reach != nil && model.usesTailscale
+                  ? "Looking for \(model.chosen?.name ?? "your Mac") on this network, then over Tailscale…"
+                  : "Looking for \(model.chosen?.name ?? "your Mac") on this network…"),
+              systemImage: "magnifyingglass")
+    }
+
     @ViewBuilder private var connection: some View {
         switch model.status {
         case .unpaired:
             PairingHelp(model: model)
         case .searching:
-            Label(model.pairing.map { "Finishing pairing: looking for \($0.name) on this network…" }
-                  ?? (model.chosen?.reach != nil && model.usesTailscale
-                      ? "Looking for \(model.chosen?.name ?? "your Mac") on this network, then over Tailscale…"
-                      : "Looking for \(model.chosen?.name ?? "your Mac") on this network…"),
-                  systemImage: "magnifyingglass")
+            if let note = model.searchNote {
+                SearchNoteView(note: note)
+            } else {
+                looking
+            }
         case .connecting(let name):
             Label(model.pairing != nil ? "Finishing pairing with \(name)…"
                   : model.isAway ? "Connecting to \(name) over Tailscale…" : "Connecting to \(name)…",
@@ -342,6 +351,40 @@ private struct MacPicker: View {
             }
         } message: {
             Text("To see its agents again, pair again from the Mac. Remove this iPhone there too, in Mimamori › Settings › iPhone.")
+        }
+    }
+}
+
+/// Why the Mac isn't found, while the phone keeps looking, and how to connect directly anyway.
+private struct SearchNoteView: View {
+    /// The tip was dismissed: someone on the same blocked network every day knows it by then.
+    @AppStorage("hidesDirectConnectionTip") private var hidesTip = false
+    let note: CompanionModel.SearchNote
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(note.title, systemImage: note.symbol)
+            Text(note.detail)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if let tip = note.tip, !hidesTip {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Label(tip, systemImage: "lightbulb")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Button("Dismiss Tip", systemImage: "xmark") {
+                        withAnimation(.easeOut(duration: 0.2)) { hidesTip = true }
+                    }
+                    .labelStyle(.iconOnly)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .buttonStyle(.borderless)
+                    .help("Don't show this tip again")
+                    .accessibilityLabel("Dismiss tip")
+                    .accessibilityHint("Doesn't show how to connect directly again.")
+                }
+            }
         }
     }
 }
