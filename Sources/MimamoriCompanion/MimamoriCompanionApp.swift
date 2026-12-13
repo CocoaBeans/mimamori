@@ -357,8 +357,8 @@ private struct MacPicker: View {
 
 /// Why the Mac isn't found, while the phone keeps looking, and how to connect directly anyway.
 private struct SearchNoteView: View {
-    /// The tip was dismissed: someone on the same blocked network every day knows it by then.
-    @AppStorage("hidesDirectConnectionTip") private var hidesTip = false
+    /// Off once dismissed: someone on the same blocked network every day knows it by then.
+    @AppStorage(ConnectionTipSetting.shows) private var showsTip = true
     let note: CompanionModel.SearchNote
 
     var body: some View {
@@ -367,14 +367,14 @@ private struct SearchNoteView: View {
             Text(note.detail)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            if let tip = note.tip, !hidesTip {
+            if let tip = note.tip, showsTip {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Label(tip, systemImage: "lightbulb")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 0)
                     Button("Dismiss Tip", systemImage: "xmark") {
-                        withAnimation(.easeOut(duration: 0.2)) { hidesTip = true }
+                        withAnimation(.easeOut(duration: 0.2)) { showsTip = false }
                     }
                     .labelStyle(.iconOnly)
                     .font(.caption.weight(.semibold))
@@ -382,7 +382,7 @@ private struct SearchNoteView: View {
                     .buttonStyle(.borderless)
                     .help("Don't show this tip again")
                     .accessibilityLabel("Dismiss tip")
-                    .accessibilityHint("Doesn't show how to connect directly again.")
+                    .accessibilityHint("Hides how to connect directly. Settings can show it again.")
                 }
             }
         }

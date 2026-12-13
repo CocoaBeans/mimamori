@@ -17,6 +17,7 @@ struct CompanionSettingsSheet: View {
     @AppStorage(ScreenKeeper.keepsScreenOn) private var keepsScreenOn = false
     @AppStorage(ScreenKeeper.onlyWhileCharging) private var onlyWhileCharging = true
     @AppStorage(TailscaleSetting.uses) private var usesTailscale = true
+    @AppStorage(ConnectionTipSetting.shows) private var showsConnectionTip = true
     @State private var notificationsDenied = false
     /// Live Activities are off for Mimamori in Settings.
     private var liveActivitiesDenied: Bool { !ActivityAuthorizationInfo().areActivitiesEnabled }
@@ -76,6 +77,13 @@ struct CompanionSettingsSheet: View {
                     Text(CompanionCloudReader.isAvailable
                          ? "When your Mac isn't on this network, Mimamori tries its Tailscale address. Off, it shows your agents through iCloud instead, every few seconds rather than live."
                          : "When your Mac isn't on this network, Mimamori tries its Tailscale address. Turn this off if you don't use Tailscale.")
+                }
+
+                Section {
+                    Toggle("Tips for connecting directly", isOn: $showsConnectionTip)
+                        .help("Say how to connect directly when your Mac can't be found on this network")
+                } footer: {
+                    Text("When Mimamori can't find your Mac on this network, as on guest Wi-Fi, a tip says how to connect directly: join this iPhone's Personal Hotspot from the Mac, or use Tailscale. Dismissing the tip turns this off.")
                 }
 
                 Section {

@@ -26,6 +26,12 @@ enum TailscaleSetting {
     }
 }
 
+/// Whether the status line says how to connect directly when the Mac can't be found here. Its ✕
+/// turns it off; Settings turns it back on.
+enum ConnectionTipSetting {
+    static let shows = "showsDirectConnectionTip"
+}
+
 /// Finds the paired Macs on the network, connects to one and keeps its agents.
 ///
 /// Only paired Macs: the connection is TLS keyed by the pairing's secret, which the Mac checks.
