@@ -152,7 +152,7 @@ struct HelpTopic: Identifiable {
             A hook is a command the agent runs at each step, and Mimamori's passes the step on through a socket only you can reach. With hooks, Mimamori knows when a turn starts and ends, each tool call, which edit changed which file, and when the agent needs your permission or asks you something.
             - **Claude Code and Hermes:** Help › Welcome to Mimamori or Settings › Agents › Hooks installs them in a click, after a backup. Hermes asks you to approve them once.
             - **Codex, Gemini CLI, Cursor, Qwen Code and others:** Settings › Agents › Other Agents shows what to paste, with a Copy button.
-            - **pi and OMP:** the same pane has an extension to save in `~/.pi/agent/extensions/` or `~/.omp/agent/extensions/`, since their hooks are code rather than commands. When OMP asks you questions, its banner and card list them with their options; you answer them in OMP's own dialog.
+            - **pi and OMP:** the same pane has an extension to save in `~/.pi/agent/extensions/` or `~/.omp/agent/extensions/`, since their hooks are code rather than commands. When OMP asks you questions, its banner and card list them with their options; you answer them in OMP's own dialog. A permission request its host (Orca with bypass permissions, say) allows at once never shows as needing you.
             - **Or have your agent set this up:** Copy Prompt copies instructions to paste into the agent, which then sets up its own hooks and tells you what it changed.
             - Agents read their hooks when a session starts, so start a new session afterwards.
 

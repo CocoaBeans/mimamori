@@ -525,6 +525,38 @@ struct OMPTests {
         #expect(machine.status?.activity == .ready)
     }
 
+    @Test func aPermissionAllowedInOMPGoesBackToWork() throws {
+        var machine = AgentStatusMachine()
+        _ = machine.apply(try #require(translate(#"{"event":"turn_start","session_id":"s1","cwd":"/repo","prompt":"Ship it"}"#)))
+        _ = machine.apply(try #require(translate(#"{"event":"tool_start","session_id":"s1","cwd":"/repo","tool_name":"bash","tool_use_id":"b1","tool_input":{"command":"make"}}"#)))
+        _ = machine.apply(try #require(translate(#"{"event":"needs_permission","session_id":"s1","cwd":"/repo","tool_name":"bash","tool_use_id":"b1"}"#)))
+        #expect(machine.status?.activity == .needsPermission(tool: "bash", detail: nil))
+        // Another call's answer settles nothing.
+        _ = machine.apply(try #require(translate(#"{"event":"permission_granted","session_id":"s1","cwd":"/repo","tool_name":"bash","tool_use_id":"b0"}"#)))
+        #expect(machine.status?.activity == .needsPermission(tool: "bash", detail: nil))
+        _ = machine.apply(try #require(translate(#"{"event":"permission_granted","session_id":"s1","cwd":"/repo","tool_name":"bash","tool_use_id":"b1"}"#)))
+        #expect(machine.status?.activity == .working(tool: "bash", detail: "make"))
+        #expect(machine.status?.pendingPermission == nil)
+        // The call itself is still running.
+        #expect(machine.status?.recentToolCalls.last?.finishedAt == nil)
+    }
+
+    @Test func aPermissionDeniedInOMPEndsItsCall() throws {
+        var machine = AgentStatusMachine()
+        _ = machine.apply(try #require(translate(#"{"event":"turn_start","session_id":"s1","cwd":"/repo","prompt":"Ship it"}"#)))
+        _ = machine.apply(try #require(translate(#"{"event":"tool_start","session_id":"s1","cwd":"/repo","tool_name":"bash","tool_use_id":"b1","tool_input":{"command":"rm -rf build"}}"#)))
+        _ = machine.apply(try #require(translate(#"{"event":"needs_permission","session_id":"s1","cwd":"/repo","tool_name":"bash","tool_use_id":"b1"}"#)))
+        _ = machine.apply(try #require(translate(#"{"event":"permission_denied","session_id":"s1","cwd":"/repo","tool_name":"bash","tool_use_id":"b1","message":"denied by user"}"#)))
+        #expect(machine.status?.activity == .working(tool: nil, detail: nil))
+        #expect(machine.status?.recentToolCalls.last?.failed == true)
+    }
+
+    @Test func theExtensionHoldsBackRequestsAnsweredAtOnce() {
+        let source = PiExtension.source(for: .omp, socketPath: socket, home: home)
+        #expect(source.contains("const APPROVAL_DELAY = 1500;"))
+        #expect(source.contains("if (!entry.posted) return;"))
+    }
+
     @Test func askReadsItsQuestionsFromItsForm() throws {
         let form = #"<form><p>Pick a server.</p><fieldset><legend>1. Where does it run?</legend><label><input type='radio' name='server' value='cloud' checked> Cloud &amp; free — no infra</label><label><input type='radio' name='server' value='local'> Local</label></fieldset></form>"#
         var machine = AgentStatusMachine()

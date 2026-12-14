@@ -17,6 +17,9 @@ public struct HookEvent: Sendable, Hashable {
         case permissionRequest = "PermissionRequest"
         /// Auto mode's classifier turned a tool call down; no dialog was shown.
         case permissionDenied = "PermissionDenied"
+        /// A permission request was allowed in the agent's own prompt; Mimamori's name, which
+        /// Claude Code never sends (its PostToolUse says so).
+        case permissionGranted = "PermissionGranted"
         case notification = "Notification"
         case stop = "Stop"
         /// The turn ended on an API error (rate limit, overload, auth); sent instead of Stop.

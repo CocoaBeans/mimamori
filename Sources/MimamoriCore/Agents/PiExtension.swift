@@ -18,13 +18,13 @@ public enum PiExtension {
     /// The agents' own names for the events the extension listens to.
     public static let events = [
         "session_start", "session_switch", "before_agent_start", "agent_start", "tool_call",
-        "tool_approval_requested", "tool_result", "agent_end", "session_shutdown",
+        "tool_approval_requested", "tool_approval_resolved", "tool_result", "agent_end", "session_shutdown",
     ]
 
     /// The events it posts: Mimamori's plain names, and Claude Code's SubagentStop for a subagent's end.
     public static let postedEvents = [
-        "session_start", "turn_start", "tool_start", "tool_end", "tool_failed", "needs_permission", "turn_end",
-        "turn_failed", "session_end", "tasks_changed", "SubagentStop",
+        "session_start", "turn_start", "tool_start", "tool_end", "tool_failed", "needs_permission",
+        "permission_granted", "permission_denied", "turn_end", "turn_failed", "session_end", "tasks_changed", "SubagentStop",
     ]
 
     /// The extension's source for `host`, posting to `socketPath`: as a path under the home folder
@@ -72,6 +72,11 @@ public enum PiExtension {
     // a job can end with no event of the agent's to say so.
     const postedJobs = new Map<string, string>();
     const jobWatches = new Map<string, ReturnType<typeof setInterval>>();
+    // OMP asks its host to approve a call, and a host that allows everything (Orca's bypass
+    // permissions) answers within milliseconds. A request still open after this long waits on you.
+    const APPROVAL_DELAY = 1500;
+    // By call, a request not yet answered: its session, and whether Mimamori was told of it.
+    const approvals = new Map<string, { session?: string; timer: ReturnType<typeof setTimeout>; posted: boolean }>();
 
     // Posts over the socket with node:http, which both Node (pi) and Bun (OMP) have. Settles
     // whatever happens, within a second.
@@ -159,6 +164,15 @@ public enum PiExtension {
       jobWatches.set(id, timer);
     }
 
+    // A turn or session that ended leaves no request to tell of: one heard later would outlast it.
+    function forgetApprovals(id: string | undefined): void {
+      for (const [key, entry] of approvals) {
+        if (entry.posted || (id !== undefined && entry.session !== id)) continue;
+        clearTimeout(entry.timer);
+        approvals.delete(key);
+      }
+    }
+
     // A subagent's steps belong to the session that started it, marked with the subagent's id.
     // The session's own events carry its background jobs.
     function base(event: string, ctx: any): Record<string, unknown> {
@@ -235,7 +249,29 @@ public enum PiExtension {
       });
 
       pi.on("tool_approval_requested", (event: any, ctx: any) => {
-        post({ ...base("needs_permission", ctx), tool_name: event.toolName, tool_use_id: event.toolCallId, message: event.reason });
+        const key = String(event.toolCallId ?? event.approvalId);
+        const body = { ...base("needs_permission", ctx), tool_name: event.toolName, tool_use_id: event.toolCallId, message: event.reason };
+        const entry = { session: body.session_id as string | undefined, posted: false, timer: setTimeout(() => {
+          entry.posted = true;
+          post(body);
+        }, APPROVAL_DELAY) };
+        approvals.set(key, entry);
+      });
+
+      // Answered at once, Mimamori never hears of it; answered later, it hears how.
+      pi.on("tool_approval_resolved", (event: any, ctx: any) => {
+        const key = String(event.toolCallId ?? event.approvalId);
+        const entry = approvals.get(key);
+        if (!entry) return;
+        approvals.delete(key);
+        clearTimeout(entry.timer);
+        if (!entry.posted) return;
+        post({
+          ...base(event.approved ? "permission_granted" : "permission_denied", ctx),
+          tool_name: event.toolName,
+          tool_use_id: event.toolCallId,
+          message: event.approved ? undefined : event.reason,
+        });
       });
 
       pi.on("tool_result", (event: any, ctx: any) => {
@@ -250,6 +286,7 @@ public enum PiExtension {
 
       pi.on("agent_end", (event: any, ctx: any) => {
         const last = Array.isArray(event?.messages) ? event.messages[event.messages.length - 1] : undefined;
+        if (!event?.willContinue) forgetApprovals(sessionId(ctx));
         if (isSub(ctx)) {
           post({ ...base("SubagentStop", ctx), last_assistant_message: text(last?.content) });
           return;
@@ -269,6 +306,7 @@ public enum PiExtension {
         if (isSub(ctx)) return;
         const id = sessionId(ctx);
         if (typeof ctx?.cwd === "string" && mainSessions.get(ctx.cwd) === id) mainSessions.delete(ctx.cwd);
+        forgetApprovals(id);
         post(base("session_end", ctx));
         // After the last post, which would watch its jobs again.
         if (id) {

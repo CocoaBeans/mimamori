@@ -15,6 +15,8 @@ public enum AgentEventTranslator {
         ("tool_end", "that tool finished"),
         ("tool_failed", "that tool failed"),
         ("needs_permission", "the agent is waiting for your permission"),
+        ("permission_granted", "you allowed what it asked permission for"),
+        ("permission_denied", "you turned down what it asked permission for"),
         ("question", "the agent asked you something"),
         ("turn_end", "the agent finished and is ready for your next prompt"),
         ("turn_failed", "the turn ended on an error"),
@@ -25,7 +27,8 @@ public enum AgentEventTranslator {
     static let plainNames: [String: HookEvent.Name] = [
         "session_start": .sessionStart, "turn_start": .userPromptSubmit,
         "tool_start": .preToolUse, "tool_end": .postToolUse, "tool_failed": .postToolUseFailure,
-        "needs_permission": .permissionRequest, "question": .notification,
+        "needs_permission": .permissionRequest, "permission_granted": .permissionGranted,
+        "permission_denied": .permissionDenied, "question": .notification,
         "turn_end": .stop, "turn_failed": .stopFailure, "session_end": .sessionEnd,
         // Changes no state by itself: only its background_tasks are read.
         "tasks_changed": .other,

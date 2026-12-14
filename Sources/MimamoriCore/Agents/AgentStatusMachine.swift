@@ -81,6 +81,9 @@ public struct PendingPermission: Sendable, Hashable, Codable {
         case .postToolUse, .postToolUseFailure, .permissionDenied:
             if let callID { return callID == (endedCall ?? event.toolUseID) }
             return agentID == event.agentID
+        case .permissionGranted:
+            if let callID, let asked = event.toolUseID { return callID == asked }
+            return agentID == event.agentID
         case .postToolBatch:
             if let callID { return event.batchToolUseIDs.contains(callID) }
             return agentID == event.agentID
@@ -539,6 +542,17 @@ public struct AgentStatusMachine: Sendable {
                 } else if event.agentID == nil || current.turnStartedAt != nil {
                     set(.working(tool: nil, detail: nil))
                 }
+            }
+
+        case .permissionGranted:
+            // Allowed in the agent's own prompt: the call goes ahead, and its end comes later.
+            guard case .needsPermission = current.activity, let pending = current.pendingPermission,
+                  pending.isSettled(by: event) else { break }
+            if current.waitingOnSubagents {
+                settleWaiting()
+            } else if event.agentID == nil || current.turnStartedAt != nil {
+                let call = pending.callID.flatMap { id in current.recentToolCalls.last { $0.id == id } }
+                set(.working(tool: call?.toolName, detail: call?.summary))
             }
 
         case .postToolBatch:
