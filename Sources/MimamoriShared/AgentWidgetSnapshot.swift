@@ -163,12 +163,17 @@ public struct AgentWidgetSnapshot: Codable, Sendable, Hashable {
         /// Its own part done, it waits on subagents or background commands it started; nil from
         /// a Mac before the Waiting on tasks group.
         public var waitsOnBackground: Bool?
+        /// The questions it asks, to read while you answer them in its own dialog, as OMP's ask
+        /// form has them. Nil when there are none, from a Mac before them, and for questions the
+        /// phone can answer, which `permissionRequest` carries.
+        public var questions: [AgentQuestion]?
 
         public init(reportsSteps: Bool, turnUnderway: Bool, turnStartedAt: Date? = nil, turnEndedAt: Date? = nil,
                     sessionStartedAt: Date? = nil, calls: [AgentToolCall] = [],
                     callsThisTurn: Int = 0, waitingCallID: String? = nil, lastCall: AgentToolCall? = nil,
                     files: [File] = [], changes: Changes = Changes(), others: [Other] = [],
-                    subagents: [Subagent]? = nil, commands: [Command]? = nil, waitsOnBackground: Bool? = nil) {
+                    subagents: [Subagent]? = nil, commands: [Command]? = nil, waitsOnBackground: Bool? = nil,
+                    questions: [AgentQuestion]? = nil) {
             self.reportsSteps = reportsSteps
             self.turnUnderway = turnUnderway
             self.turnStartedAt = turnStartedAt
@@ -184,6 +189,7 @@ public struct AgentWidgetSnapshot: Codable, Sendable, Hashable {
             self.subagents = subagents
             self.commands = commands
             self.waitsOnBackground = waitsOnBackground
+            self.questions = questions
         }
 
         /// A subagent, in a line: what kind, what it was asked, how far it has got.

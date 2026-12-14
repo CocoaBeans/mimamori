@@ -332,6 +332,19 @@ extension AppModel {
                                                      autoAnswer: autoAnswer, questions: pending.questions)
     }
 
+    /// Questions to read, kept short enough for a phone and an iCloud record.
+    private static func clipped(_ questions: [AgentQuestion]) -> [AgentQuestion] {
+        questions.prefix(8).map { question in
+            var copy = question
+            copy.question = String(question.question.prefix(500))
+            copy.options = question.options.prefix(12).map { option in
+                AgentQuestion.Option(label: String(option.label.prefix(200)),
+                                     description: option.description.map { String($0.prefix(300)) })
+            }
+            return copy
+        }
+    }
+
     /// What the Agents window's card shows for `row`. Without `details`, the steps keep their kind
     /// and times but lose their targets, and the files stay off, as tasks and steps do.
     private func companionCard(for row: AgentRow, details: Bool) -> AgentWidgetSnapshot.Card {
@@ -362,7 +375,9 @@ extension AppModel {
             },
             subagents: companionSubagents(presence, details: details, worktree: worktree),
             commands: companionCommands(presence, details: details),
-            waitsOnBackground: presence.waitsOnBackground)
+            waitsOnBackground: presence.waitsOnBackground,
+            // Like the status line, which names the first, whatever the details setting says.
+            questions: presence.questionsToRead.map(Self.clipped))
     }
 
     /// The card's subagents, as the Mac's card lists them; without `details`, their kind, steps and

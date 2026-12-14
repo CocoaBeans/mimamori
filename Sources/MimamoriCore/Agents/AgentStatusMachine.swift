@@ -110,6 +110,9 @@ public struct AgentStatus: Sendable, Hashable, Codable {
     public var lastTurnStartedAt: Date?
     /// Set while `activity` is `needsPermission`.
     public var pendingPermission: PendingPermission?
+    /// While `activity` is `askedQuestion`, the questions asked, when the call said: what an
+    /// AskUserQuestion call or OMP's ask form asks.
+    public var questions: [AgentQuestion]?
     /// The status comes from the agent's own record of the session, not its hooks: none has
     /// reported since Mimamori started. For Claude Code that is its session file, for Hermes the
     /// lease on a turn under way. The session's first hook event takes over.
@@ -296,6 +299,7 @@ public struct AgentStatusMachine: Sendable {
 
         func set(_ activity: AgentActivity) {
             if case .needsPermission = activity {} else { current.pendingPermission = nil }
+            if case .askedQuestion = activity {} else { current.questions = nil }
             if current.activity != activity {
                 current.activity = activity
                 current.since = now
@@ -503,6 +507,7 @@ public struct AgentStatusMachine: Sendable {
             if event.isQuestionTool {
                 // The tool waits for your answer; PostToolUse arrives once you give it.
                 set(.askedQuestion(detail: event.summary))
+                current.questions = event.questions
                 notes.append(AgentNote(kind: .waiting, title: "\(agentName) has a question for you", detail: event.summary))
             } else {
                 if !waitingElsewhere, !subagentAfterTurn, !current.waitingOnSubagents { set(.working(tool: tool, detail: event.summary)) }
@@ -559,6 +564,7 @@ public struct AgentStatusMachine: Sendable {
                 // Claude Code asks permission for its question tool too. What waits on you is the
                 // question, which its PreToolUse announced, and which Mimamori can answer.
                 set(.askedQuestion(detail: event.summary))
+                if let questions = event.questions { current.questions = questions }
                 current.pendingPermission = PendingPermission(callID: event.toolUseID ?? call?.id, agentID: event.agentID)
                 break
             }

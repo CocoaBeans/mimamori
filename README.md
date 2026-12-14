@@ -213,7 +213,7 @@ curl -s -m 1 -H 'Expect:' -H 'Content-Type: application/json' \
   --data-binary @- 'http://mimamori/event?agent=codex' >/dev/null 2>&1 || true
 ```
 
-pi's and OMP's hooks are TypeScript extensions rather than commands (OMP is a fork of pi), so for them the pane shows an extension to save as `~/.pi/agent/extensions/mimamori.ts` or `~/.omp/agent/extensions/mimamori.ts` instead. It posts the agent's session, turn and tool events, and OMP's permission and subagent events, to the same socket by the plain names below, sends a step's file path or command but never a file's contents, and gives up on an event after a second, so the agent never waits on Mimamori. It loads when a session starts (in pi, `/reload` loads it into a running one); delete the file to stop.
+pi's and OMP's hooks are TypeScript extensions rather than commands (OMP is a fork of pi), so for them the pane shows an extension to save as `~/.pi/agent/extensions/mimamori.ts` or `~/.omp/agent/extensions/mimamori.ts` instead. It posts the agent's session, turn and tool events, and OMP's permission and subagent events, to the same socket by the plain names below, sends a step's file path or command but never a file's contents, and gives up on an event after a second, so the agent never waits on Mimamori. When OMP's `ask` tool asks you something, the extension sends its form too, and the agent's banner, its card in the Agents window and the iPhone list each question with its options, to read while you answer in OMP's own dialog. It loads when a session starts (in pi, `/reload` loads it into a running one); delete the file to stop.
 
 The hook's JSON goes in on standard input, as each agent writes it. Mimamori understands each agent's own names for the same moments and maps them onto one set:
 

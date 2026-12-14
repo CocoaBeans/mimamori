@@ -67,6 +67,13 @@ struct AgentCardView: View {
 
     private var card: AgentWidgetSnapshot.Card? { agent.card }
 
+    /// Questions to read while you answer them in the agent's own dialog on the Mac.
+    private var questionsToRead: [AgentQuestion]? {
+        guard agent.state == .needsYou, agent.permissionRequest == nil, let questions = card?.questions,
+              !questions.isEmpty else { return nil }
+        return questions
+    }
+
     /// The turn's tool calls along its time, up to now while it runs.
     private var timeline: TurnTimeline? {
         guard let card, card.reportsSteps else { return nil }
@@ -80,6 +87,10 @@ struct AgentCardView: View {
     /// With details on, the step list names the running tool, so the status line need not.
     private var statusText: String {
         if detailed, agent.state == .working, card?.reportsSteps == true, card?.calls.isEmpty == false { return "working" }
+        // The list under it says what they are.
+        if let questions = questionsToRead {
+            return questions.count == 1 ? "has a question for you" : "has \(questions.count) questions for you"
+        }
         return agent.status
     }
 
@@ -117,6 +128,9 @@ struct AgentCardView: View {
             // Outside the combined element, so VoiceOver reaches its buttons one by one.
             if let request = agent.permissionRequest, let onAnswer {
                 PermissionRequestPanel(request: request, agent: agent.agent, answer: answer, onAnswer: onAnswer)
+                    .padding(.leading, 38)
+            } else if let questions = questionsToRead {
+                AskedQuestionsList(questions: questions)
                     .padding(.leading, 38)
             }
         }
@@ -555,6 +569,53 @@ private struct CardCommands: View {
                 .opacity(running ? 1 : 0.6)
                 .accessibilityElement(children: .combine)
             }
+        }
+    }
+}
+
+/// An agent's questions, to read while you answer them in its own dialog on the Mac: each one's
+/// text and the options it offers, marked round where one is chosen and square where several may be.
+struct AskedQuestionsList: View {
+    let questions: [AgentQuestion]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(questions.enumerated()), id: \.offset) { _, question in
+                VStack(alignment: .leading, spacing: 3) {
+                    if let header = question.header {
+                        Text(header)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    Text(question.question)
+                        .font(.subheadline.weight(.medium))
+                        .fixedSize(horizontal: false, vertical: true)
+                    ForEach(Array(question.options.enumerated()), id: \.offset) { _, option in
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Image(systemName: question.multiSelect ? "square" : "circle")
+                                .foregroundStyle(.tertiary)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(option.label)
+                                    .font(.subheadline)
+                                if let description = option.description {
+                                    Text(description)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(3)
+                                }
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel(option.description.map { "Option: \(option.label), \($0)" } ?? "Option: \(option.label)")
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Question: \(question.question)")
+            }
+            Text("Answer it on the Mac, in the agent's own dialog")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 }

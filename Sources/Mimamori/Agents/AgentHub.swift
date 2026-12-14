@@ -35,6 +35,8 @@ struct AgentPresence: Hashable {
     /// For a process-only presence: whether this agent's hooks are installed, or nil for an
     /// agent Mimamori has no hooks for.
     var hooksInstalled: Bool? = nil
+    /// The questions it asks, while it waits on your answer and the call said what they are.
+    var questions: [AgentQuestion]? = nil
     /// The other agents working in the same worktree, the most pressing first.
     var others: [AgentPresence] = []
     /// Files two of them edited, unless you dismissed it.
@@ -73,6 +75,15 @@ struct AgentPresence: Hashable {
     }
 
     var needsAttention: Bool { source == .hooks && activity.needsAttention || collision != nil }
+
+    /// Questions to show for reading, while you answer them in the agent's own dialog: OMP's ask,
+    /// or Claude Code's while Mimamori doesn't answer its requests. Mimamori's own form shows
+    /// those it can answer.
+    var questionsToRead: [AgentQuestion]? {
+        guard source == .hooks, case .askedQuestion = activity, permissionRequestID == nil,
+              let questions, !questions.isEmpty else { return nil }
+        return questions
+    }
 
     /// The agent, and the session's title when it has one: "Claude Code · Weekly disk cleanup".
     var label: String { title.map { "\(kind.displayName) · \($0)" } ?? kind.displayName }
@@ -1172,6 +1183,7 @@ final class AgentHub {
                              awaitingCallID: status.pendingPermission?.callID,
                              permissionRequestID: pendingPermissions[status.key]?.id,
                              answersInOwnPrompt: steppedBack.contains(status.key) && pendingPermissions[status.key] == nil,
+                             questions: status.questions,
                              subagents: status.subagents, commands: status.commands,
                              waitingOnSubagents: status.waitingOnSubagents)
     }

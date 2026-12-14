@@ -524,6 +524,98 @@ struct OMPTests {
         _ = machine.apply(try #require(translate(#"{"event":"turn_end","session_id":"s1","cwd":"/repo"}"#)))
         #expect(machine.status?.activity == .ready)
     }
+
+    @Test func askReadsItsQuestionsFromItsForm() throws {
+        let form = #"<form><p>Pick a server.</p><fieldset><legend>1. Where does it run?</legend><label><input type='radio' name='server' value='cloud' checked> Cloud &amp; free — no infra</label><label><input type='radio' name='server' value='local'> Local</label></fieldset></form>"#
+        var machine = AgentStatusMachine()
+        _ = machine.apply(try #require(translate(#"{"event":"turn_start","session_id":"s1","cwd":"/repo","prompt":"Ship it"}"#)))
+        let ask = try #require(translate(#"{"event":"tool_start","session_id":"s1","cwd":"/repo","tool_name":"ask","tool_use_id":"q1","tool_input":{"html":"\#(form)"}}"#))
+        #expect(ask.summary == "1. Where does it run?")
+        // Shown only: with no JSON, nothing answers them in place of OMP's dialog.
+        #expect(ask.questionsJSON == nil)
+        _ = machine.apply(ask)
+        #expect(machine.status?.activity == .askedQuestion(detail: "1. Where does it run?"))
+        let question = try #require(machine.status?.questions?.first)
+        #expect(question.options == [.init(label: "Cloud & free", description: "no infra"), .init(label: "Local")])
+        #expect(!question.multiSelect)
+        _ = machine.apply(try #require(translate(#"{"event":"tool_end","session_id":"s1","cwd":"/repo","tool_name":"ask","tool_use_id":"q1"}"#)))
+        #expect(machine.status?.questions == nil)
+    }
+
+    @Test func theExtensionSendsAsksFormOnly() {
+        let source = PiExtension.source(for: .omp, socketPath: socket, home: home)
+        #expect(source.contains(#"if (tool === "ask" && typeof form === "string") out.html = form.slice(0, FORM_LIMIT);"#))
+        #expect(source.contains("tool_input: inputs(event.input, event.toolName)"))
+    }
+}
+
+@Suite("OMP's ask form")
+struct AskFormTests {
+    @Test func eachFieldsetIsAQuestion() throws {
+        let html = """
+        <form>
+          <p>Context: <b>the plumbing</b> is shipped.</p>
+          <fieldset>
+            <legend>1. Which surface first?</legend>
+            <label><input type="checkbox" name="s" value="ios"> <b>iOS</b> — the phone</label>
+            <label><input type='checkbox' name='s' value='mac'> Mac</label>
+          </fieldset>
+          <fieldset><legend>2. Anything else?</legend><textarea name="notes"></textarea></fieldset>
+          <fieldset><legend>3. Region</legend><select name="r"><option>us-west-2</option><option>eu&#8209;west&#x2D;1</option></select></fieldset>
+        </form>
+        """
+        let questions = try #require(AskForm.questions(in: html))
+        #expect(questions.map(\.question) == ["1. Which surface first?", "2. Anything else?", "3. Region"])
+        #expect(questions[0].multiSelect)
+        #expect(questions[0].options == [.init(label: "iOS", description: "the phone"), .init(label: "Mac")])
+        #expect(questions[1].options.isEmpty)
+        #expect(questions[2].options.map(\.label) == ["us-west-2", "eu\u{2011}west-1"])
+        #expect(AskForm.lead(in: html) == "Context: the plumbing is shipped.")
+    }
+
+    @Test func withoutFieldsetsButtonsAreGroupedByName() throws {
+        let html = """
+        <form>
+          <p>A tab is open in your Orca window.</p>
+          <label>Done installing the app?</label>
+          <input type="radio" name="done" value="yes" checked> Yes — installed (or <b>something</b> else)
+          <input type="radio" name="done" value="note"> It asked something unexpected
+          <label>Notes</label>
+          <textarea name="notes"></textarea>
+          <p>Which to keep?</p>
+          <label><input type="checkbox" name="keep" value="a"> Alpha</label>
+          <label><input type="checkbox" name="keep" value="b"> Beta (fast — risky)</label>
+        </form>
+        """
+        let questions = try #require(AskForm.questions(in: html))
+        #expect(questions.map(\.question) == ["Done installing the app?", "Which to keep?"])
+        #expect(questions[0].options == [.init(label: "Yes", description: "installed (or something else)"),
+                                         .init(label: "It asked something unexpected")])
+        #expect(!questions[0].multiSelect)
+        #expect(questions[1].multiSelect)
+        // A dash inside parentheses is part of the label.
+        #expect(questions[1].options.map(\.label) == ["Alpha", "Beta (fast — risky)"])
+    }
+
+    @Test func aFormWithNothingToChooseHasNoQuestions() {
+        #expect(AskForm.questions(in: "<form><label>Notes</label><textarea name=\"n\"></textarea></form>") == nil)
+        #expect(AskForm.lead(in: "<form><p>Go on?</p></form>") == "Go on?")
+    }
+
+    @Test func aCutOffFormStillReadsWhatItHas() throws {
+        let html = #"<form><fieldset><legend>Run it now?</legend><label><input type="radio" name="go" value="y"> Yes</label><label><input type="radio" name="go""#
+        let question = try #require(AskForm.questions(in: html)?.first)
+        #expect(question.question == "Run it now?")
+        #expect(question.options.map(\.label) == ["Yes"])
+    }
+
+    @Test func attributesAndEntities() {
+        #expect(AskForm.attribute("type", in: #"<input type="radio" name="type">"#) == "radio")
+        #expect(AskForm.attribute("multiple", in: "<select name=r multiple>") == "")
+        #expect(AskForm.attribute("value", in: #"<input name="value">"#) == nil)
+        #expect(AskForm.decodeEntities("a &lt;b&gt; &amp;c &bogus; &") == "a <b> &c &bogus; &")
+        #expect(AskForm.elements("p", in: "<pre>x</pre><p>y</p>") == ["<p>y</p>"])
+    }
 }
 
 @Suite("pi")

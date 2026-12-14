@@ -325,7 +325,8 @@ struct AgentStatusBanner: View {
         switch presence.activity {
         case .working(_, let detail): stepsShown ? nil : detail.map(shorten)
         case .needsPermission(_, let detail): detail.map(shorten)
-        case .askedQuestion(let detail): detail
+        // The list under it starts with the question.
+        case .askedQuestion(let detail): presence.questionsToRead == nil ? detail : nil
         default: presence.source == .process ? processNote : nil
         }
     }
@@ -405,6 +406,10 @@ struct AgentStatusBanner: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
+                }
+                if let questions = presence.questionsToRead {
+                    AskedQuestionsList(questions: questions)
+                        .padding(.top, 2)
                 }
                 if let id = presence.permissionRequestID {
                     PermissionAnswerButtons(requestID: id)
@@ -1440,6 +1445,53 @@ struct QuestionAnswerForm: View {
             }
             .controlSize(.small)
         }
+    }
+}
+
+/// An agent's questions, to read while you answer them in its own dialog: each one's text and
+/// the options it offers, marked round where one is chosen and square where several may be.
+struct AskedQuestionsList: View {
+    let questions: [AgentQuestion]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(questions.enumerated()), id: \.offset) { _, question in
+                VStack(alignment: .leading, spacing: 2) {
+                    if let header = question.header {
+                        Text(header)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    Text(question.question)
+                        .fontWeight(.medium)
+                        .fixedSize(horizontal: false, vertical: true)
+                    ForEach(Array(question.options.enumerated()), id: \.offset) { _, option in
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Image(systemName: question.multiSelect ? "square" : "circle")
+                                .foregroundStyle(.tertiary)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(option.label)
+                                if let description = option.description {
+                                    Text(description)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2)
+                                        .truncationMode(.tail)
+                                }
+                            }
+                        }
+                        .help(option.description.map { "\(option.label) — \($0)" } ?? option.label)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel(option.description.map { "Option: \(option.label), \($0)" } ?? "Option: \(option.label)")
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Question: \(question.question)")
+            }
+        }
+        .font(.callout)
+        .help("Answer in the agent's own dialog: Go to agent brings it to the front")
     }
 }
 

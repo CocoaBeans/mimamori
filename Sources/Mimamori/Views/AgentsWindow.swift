@@ -278,6 +278,10 @@ struct AgentDashboardRow: View {
         if detailed, presence.source == .hooks, case .working = presence.activity, !presence.turnSteps.isEmpty {
             return "working"
         }
+        // The list under it says what they are.
+        if let questions = presence.questionsToRead {
+            return questions.count == 1 ? "has a question for you" : "has \(questions.count) questions for you"
+        }
         return relative(presence.statusText)
     }
 
@@ -351,6 +355,9 @@ struct AgentDashboardRow: View {
                 }
                 if let collision = presence.collision {
                     AgentCollisionNote(collision: collision, worktree: row.session.id, onDismiss: onDismissCollision)
+                }
+                if let questions = presence.questionsToRead {
+                    AskedQuestionsList(questions: questions)
                 }
                 if detailed {
                     details

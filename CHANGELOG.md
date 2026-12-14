@@ -23,6 +23,10 @@ the ones the update window and the release page show, are in [docs/releases](doc
 
 ### Fixed
 
+- **OMP's questions show in Mimamori**: OMP's `ask` tool sends its questions as an HTML form,
+  which the extension didn't pass on, so a card said only that OMP had a question. The banner, the
+  Agents window and the iPhone now list each question with its options, to read while you answer
+  in OMP's own dialog. Save the updated extension from Settings › Agents › Other Agents.
 - **A switched branch reaches the widgets and the iPhone at once**, its Live Activity included,
   rather than with the agent's next event; until then, a worktree that left a detached HEAD could
   still say "detached" ([#129](https://github.com/CocoaBeans/mimamori/pull/129)).

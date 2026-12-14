@@ -52,6 +52,7 @@ public struct HookEvent: Sendable, Hashable {
     /// Set when the agent's hook waits for Mimamori to answer this permission request.
     public var permissionRequestID: String? = nil
     /// The questions an AskUserQuestion call asks, and the same as JSON, which answering keeps.
+    /// OMP's ask has questions too, read from its form, but no JSON: Mimamori only shows them.
     public var questions: [AgentQuestion]? = nil
     public var questionsJSON: Data? = nil
     /// A shell tool's whole command (`summary` has its first line), for matching permission rules.
@@ -291,6 +292,9 @@ public enum HookEventParser {
             } else if let questions = toolInput["questions"] as? [[String: Any]],
                       let question = questions.first?["question"] as? String {
                 summary = firstLine(question)  // AskUserQuestion
+            } else if toolName.map(HookEvent.questionTools.contains) == true, let form = toolInput["html"] as? String {
+                // OMP's ask: its first question, or what the form opens with.
+                summary = AskForm.questions(in: form)?.first?.question ?? AskForm.lead(in: form)
             } else if let command = toolInput["command"] as? String {
                 summary = firstLine(command)
             } else if let pattern = toolInput["pattern"] as? String {
@@ -339,6 +343,9 @@ public enum HookEventParser {
            let json = try? JSONSerialization.data(withJSONObject: toolInput["questions"] ?? []) {
             event.questions = questions
             event.questionsJSON = json
+        } else if toolName.map(HookEvent.questionTools.contains) == true, let form = toolInput?["html"] as? String {
+            // Shown, not answered: OMP's dialog takes the answers. No JSON, so nothing answers them.
+            event.questions = AskForm.questions(in: form)
         }
         if let command = toolInput?["command"] as? String {
             event.command = String(command.prefix(HookEvent.commandLimit))

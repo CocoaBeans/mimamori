@@ -58,6 +58,8 @@ public enum PiExtension {
     const ADDRESS = "/event?agent=__AGENT__";
     // Inputs Mimamori reads to say what a step does. File contents and edits stay here.
     const INPUTS = ["path", "file_path", "command", "pattern", "url", "description", "prompt", "query", "question", "title"];
+    // OMP's ask puts its questions in one HTML form, which Mimamori reads to show them.
+    const FORM_LIMIT = 30000;
 
     let queue: Promise<unknown> = Promise.resolve();
     let pending = 0;
@@ -173,13 +175,15 @@ public enum PiExtension {
       return { event, session_id: main ?? sessionId(ctx), cwd: ctx?.cwd, agent_id: ctx.agent.id, agent_type: ctx.agent.name };
     }
 
-    function inputs(input: unknown): Record<string, unknown> {
+    function inputs(input: unknown, tool?: string): Record<string, unknown> {
       const out: Record<string, unknown> = {};
       if (!input || typeof input !== "object") return out;
       for (const key of INPUTS) {
         const value = (input as Record<string, unknown>)[key];
         if (typeof value === "string") out[key] = value.slice(0, 8000);
       }
+      const form = (input as Record<string, unknown>).html;
+      if (tool === "ask" && typeof form === "string") out.html = form.slice(0, FORM_LIMIT);
       return out;
     }
 
@@ -227,7 +231,7 @@ public enum PiExtension {
       });
 
       pi.on("tool_call", (event: any, ctx: any) => {
-        post({ ...base("tool_start", ctx), tool_name: event.toolName, tool_use_id: event.toolCallId, tool_input: inputs(event.input) });
+        post({ ...base("tool_start", ctx), tool_name: event.toolName, tool_use_id: event.toolCallId, tool_input: inputs(event.input, event.toolName) });
       });
 
       pi.on("tool_approval_requested", (event: any, ctx: any) => {
