@@ -28,7 +28,7 @@ the ones the update window and the release page show, are in [docs/releases](doc
   but Mimamori told you OMP needed permission anyway. The extension now waits a second and a half
   before telling Mimamori of a request, and says when one is allowed or turned down, so a card
   waiting on you goes back to work at once. Save the updated extension from Settings › Agents ›
-  Other Agents.
+  Other Agents ([#132](https://github.com/CocoaBeans/mimamori/pull/132)).
 - **OMP's questions show in Mimamori**: OMP's `ask` tool sends its questions as an HTML form,
   which the extension didn't pass on, so a card said only that OMP had a question. The banner, the
   Agents window and the iPhone now list each question with its options, to read while you answer
