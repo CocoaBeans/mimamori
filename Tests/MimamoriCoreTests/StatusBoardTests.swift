@@ -1,0 +1,299 @@
+import Foundation
+import Testing
+@testable import MimamoriCore
+
+@Suite("Status board: requests")
+struct StatusBoardRequestTests {
+    private func read(_ text: String, limit: Int = StatusBoardRequestReader.defaultLimit) -> StatusBoardRequestReader.Outcome {
+        var reader = StatusBoardRequestReader(limit: limit)
+        return reader.read(adding: Data(text.utf8))
+    }
+
+    @Test func readsAGetFromSafari() {
+        let outcome = read("GET /b/key/agents.json?t=1 HTTP/1.1\r\nHost: mac.local:8737\r\nAccept: */*\r\nUser-Agent: Mozilla/5.0\r\n\r\n")
+        let expected = StatusBoardRequest(method: "GET", path: "/b/key/agents.json",
+                                          headers: ["host": "mac.local:8737", "accept": "*/*", "user-agent": "Mozilla/5.0"])
+        #expect(outcome == .request(expected))
+    }
+
+    @Test func waitsForTheBlankLineAcrossReads() {
+        var reader = StatusBoardRequestReader()
+        let bytes = Array("GET / HTTP/1.1\r\nHost: x\r\n\r\n".utf8)
+        for byte in bytes.dropLast() {
+            #expect(reader.read(adding: Data([byte])) == .needMore)
+        }
+        #expect(reader.read(adding: Data([bytes.last!])) == .request(StatusBoardRequest(method: "GET", path: "/", headers: ["host": "x"])))
+    }
+
+    @Test func takesLinesEndedByLFAlone() {
+        #expect(read("HEAD /b/k/ HTTP/1.0\nHost: x\n\n") == .request(StatusBoardRequest(method: "HEAD", path: "/b/k/", headers: ["host": "x"])))
+    }
+
+    @Test func ignoresWhatComesAfterTheHead() {
+        #expect(read("GET /a HTTP/1.1\r\n\r\nGET /b HTTP/1.1\r\n\r\n") == .request(StatusBoardRequest(method: "GET", path: "/a")))
+    }
+
+    @Test func dropsTheFragmentAndKeepsEscapesAsSent() {
+        #expect(read("GET /b/k/%2e%2e#top HTTP/1.1\r\n\r\n") == .request(StatusBoardRequest(method: "GET", path: "/b/k/%2e%2e")))
+    }
+
+    @Test func keepsTheLastOfARepeatedHeader() {
+        #expect(read("GET / HTTP/1.1\r\nX-A: 1\r\nx-a:  2 \r\n\r\n") == .request(StatusBoardRequest(method: "GET", path: "/", headers: ["x-a": "2"])))
+    }
+
+    @Test(arguments: [
+        "GET /\r\n\r\n",                            // no version
+        "GET  / HTTP/1.1\r\n\r\n",                  // two spaces
+        "GET / HTTP/2\r\n\r\n",                     // not HTTP/1
+        "GET / HTTP/1.9\r\n\r\n",
+        "get / HTTP/1.1\r\n\r\n",                   // lowercase method
+        "GET http://mac.local/ HTTP/1.1\r\n\r\n",   // proxy form
+        "GET / HTTP/1.1\r\nNoColon\r\n\r\n",
+        "GET / HTTP/1.1\r\nBad Name: x\r\n\r\n",
+        "\r\n",
+    ])
+    func refusesWhatIsNotARequest(_ text: String) {
+        #expect(read(text) == .invalid(.badRequest))
+    }
+
+    @Test func refusesAHeadLongerThanTheLimit() {
+        let long = "GET / HTTP/1.1\r\nX: " + String(repeating: "a", count: 200) + "\r\n\r\n"
+        #expect(read(long, limit: 100) == .invalid(.headersTooLarge))
+        // Without its blank line yet, past the limit already.
+        #expect(read(String(repeating: "a", count: 101), limit: 100) == .invalid(.headersTooLarge))
+        #expect(read(String(repeating: "a", count: 100), limit: 100) == .needMore)
+    }
+
+    @Test func refusesBytesThatAreNotUTF8() {
+        var reader = StatusBoardRequestReader()
+        var data = Data("GET /".utf8)
+        data.append(contentsOf: [0xFF, 0xFE])
+        data.append(Data(" HTTP/1.1\r\n\r\n".utf8))
+        #expect(reader.read(adding: data) == .invalid(.badRequest))
+    }
+}
+
+@Suite("Status board: routes and key")
+struct StatusBoardRouteTests {
+    private let key = "AbCdEfGhIjKlMnOp"
+
+    private func route(_ path: String, _ method: String = "GET") -> StatusBoardRoute {
+        StatusBoardRoute(method: method, path: path, key: key)
+    }
+
+    @Test func servesThePageAndItsFilesUnderTheKey() {
+        #expect(route("/b/\(key)/") == .file(.page))
+        #expect(route("/b/\(key)/index.html") == .file(.page))
+        #expect(route("/b/\(key)/board.css") == .file(.style))
+        #expect(route("/b/\(key)/board.js") == .file(.script))
+        #expect(route("/b/\(key)/icon-180.png") == .file(.icon))
+        #expect(route("/b/\(key)/agents.json") == .agents)
+        #expect(route("/b/\(key)/events") == .events)
+        #expect(route("/b/\(key)/agents.json", "HEAD") == .agents)
+    }
+
+    @Test func addsTheSlashThePageNeeds() {
+        #expect(route("/b/\(key)") == .redirect(to: "/b/\(key)/"))
+        #expect(StatusBoardRoute.path(forKey: key) == "/b/\(key)/")
+    }
+
+    @Test func aWrongKeyLooksLikeAnyMissingPage() {
+        #expect(route("/") == .notFound)
+        #expect(route("/b/") == .notFound)
+        #expect(route("/b//") == .notFound)
+        #expect(route("/b/AbCdEfGhIjKlMnOq/") == .notFound)
+        #expect(route("/b/AbCdEfGhIjKlMnO/") == .notFound)
+        #expect(route("/b/\(key)x/agents.json") == .notFound)
+        #expect(route("/c/\(key)/") == .notFound)
+        // Even a method the board refuses: a guess can't tell a key that is right.
+        #expect(route("/b/wrong/", "POST") == .notFound)
+        #expect(StatusBoardRoute(method: "GET", path: "/b//", key: "") == .notFound)
+    }
+
+    @Test func refusesMethodsOtherThanGetAndHead() {
+        #expect(route("/b/\(key)/agents.json", "POST") == .methodNotAllowed)
+        #expect(route("/b/\(key)/", "DELETE") == .methodNotAllowed)
+    }
+
+    @Test func servesNothingElse() {
+        #expect(route("/b/\(key)/server.py") == .notFound)
+        #expect(route("/b/\(key)/../\(key)/") == .notFound)
+        #expect(route("/b/\(key)/%2e%2e") == .notFound)
+        #expect(route("/b/\(key)/web/board.js") == .notFound)
+        #expect(route("/b/\(key)/board.js/") == .notFound)
+    }
+
+    @Test func makesLongURLSafeKeys() {
+        let keys = (0..<50).map { _ in StatusBoardKey.make() }
+        #expect(Set(keys).count == keys.count)
+        for made in keys {
+            #expect(made.count == StatusBoardKey.length)
+            #expect(StatusBoardKey.isValid(made))
+            #expect(made.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) == made)
+        }
+    }
+
+    @Test func checksAStoredKey() {
+        #expect(StatusBoardKey.isValid(key))
+        #expect(!StatusBoardKey.isValid(""))
+        #expect(!StatusBoardKey.isValid("short"))
+        #expect(!StatusBoardKey.isValid("AbCdEfGhIjKlMnO/"))
+        #expect(!StatusBoardKey.isValid("AbCdEfGhIjKlMnO\n"))
+    }
+
+    @Test func matchesOnlyTheWholeKey() {
+        #expect(StatusBoardKey.matches(key, key))
+        #expect(!StatusBoardKey.matches(String(key.dropLast()), key))
+        #expect(!StatusBoardKey.matches(key + "x", key))
+        #expect(!StatusBoardKey.matches("", ""))
+    }
+}
+
+@Suite("Status board: responses")
+struct StatusBoardResponseTests {
+    private func text(_ data: Data) -> String { String(decoding: data, as: UTF8.self) }
+
+    @Test func sendsContentWithItsLengthAndClosesTheConnection() {
+        let response = StatusBoardResponse.content(Data("{}".utf8), type: "application/json")
+        let sent = text(response.data())
+        #expect(sent.hasPrefix("HTTP/1.1 200 OK\r\n"))
+        #expect(sent.contains("\r\nContent-Type: application/json\r\n"))
+        #expect(sent.contains("\r\nContent-Length: 2\r\n"))
+        #expect(sent.contains("\r\nConnection: close\r\n"))
+        #expect(sent.hasSuffix("\r\n\r\n{}"))
+    }
+
+    @Test func keepsTheKeyFromLeavingThePage() {
+        let sent = text(StatusBoardResponse.plain(.notFound).data())
+        #expect(sent.contains("\r\nReferrer-Policy: no-referrer\r\n"))
+        #expect(sent.contains("\r\nCache-Control: no-store\r\n"))
+        #expect(sent.contains("\r\nX-Content-Type-Options: nosniff\r\n"))
+        #expect(sent.contains("default-src 'self'"))
+        #expect(sent.contains("frame-ancestors 'none'"))
+    }
+
+    @Test func answersHeadWithoutTheBody() {
+        let sent = text(StatusBoardResponse.content(Data("hello".utf8), type: "text/plain").data(includingBody: false))
+        #expect(sent.contains("\r\nContent-Length: 5\r\n"))
+        #expect(sent.hasSuffix("\r\n\r\n"))
+    }
+
+    @Test func redirectsAndRefusesInPlainText() {
+        let redirect = text(StatusBoardResponse.redirect(to: "/b/k/").data())
+        #expect(redirect.hasPrefix("HTTP/1.1 301 Moved Permanently\r\n"))
+        #expect(redirect.contains("\r\nLocation: /b/k/\r\n"))
+        let refused = text(StatusBoardResponse.plain(.methodNotAllowed).data())
+        #expect(refused.hasPrefix("HTTP/1.1 405 Method Not Allowed\r\n"))
+        #expect(refused.contains("\r\nAllow: GET, HEAD\r\n"))
+        #expect(refused.hasSuffix("\r\n\r\nMethod Not Allowed\n"))
+    }
+
+    @Test func opensAnEventStreamThatStaysOpen() {
+        let opening = text(StatusBoardEventStream.opening())
+        #expect(opening.hasPrefix("HTTP/1.1 200 OK\r\n"))
+        #expect(opening.contains("\r\nContent-Type: text/event-stream; charset=utf-8\r\n"))
+        #expect(!opening.contains("Content-Length"))
+        #expect(!opening.contains("Connection: close"))
+        #expect(opening.hasSuffix("\r\n\r\nretry: 3000\n\n"))
+    }
+
+    @Test func framesEachLineOfAnEvent() {
+        #expect(text(StatusBoardEventStream.event(Data("{\"a\":1}".utf8))) == "data: {\"a\":1}\n\n")
+        #expect(text(StatusBoardEventStream.event(Data("one\ntwo".utf8))) == "data: one\ndata: two\n\n")
+        #expect(text(StatusBoardEventStream.heartbeat) == ":\n\n")
+    }
+}
+
+@Suite("Status board: payload")
+struct StatusBoardPayloadTests {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private var snapshot: AgentWidgetSnapshot {
+        let steps = (1...6).map { AgentWidgetSnapshot.Step(tool: "Edit", target: "File\($0).swift", running: $0 == 1) }
+        let card = AgentWidgetSnapshot.Card(reportsSteps: true, turnUnderway: true)
+        let request = AgentWidgetSnapshot.PermissionRequest(id: "r1", tool: "Bash", detail: "rm -rf dist", since: now)
+        return AgentWidgetSnapshot(writtenAt: now.addingTimeInterval(-5), agents: [
+            .init(worktreePath: "/Users/me/repos/backend/plan", repository: "backend", repositoryColor: .orange,
+                  worktree: "agent/plan", agent: "Codex", symbol: "terminal", state: .needsYou,
+                  status: "needs permission · Bash", since: now.addingTimeInterval(-90), task: "Plan the release",
+                  steps: steps, others: 1, collision: "Codex and Cursor Agent both edited PLAN.md",
+                  card: card, permissionRequest: request),
+            .init(worktreePath: "/Users/me/repos/web", repository: "web", worktree: "main", agent: "Claude Code",
+                  state: .ready, status: "ready for your next prompt", since: now.addingTimeInterval(-600)),
+        ])
+    }
+
+    @Test func keepsWhatThePageDrawsAndTheMacsClock() {
+        let payload = StatusBoardPayload(snapshot: snapshot, now: now)
+        #expect(payload.serverNow == now)
+        #expect(payload.writtenAt == now.addingTimeInterval(-5))
+        #expect(payload.mimamoriRunning)
+        #expect(payload.agents.map(\.agent) == ["Codex", "Claude Code"])
+        let first = payload.agents[0]
+        #expect(first.state == .needsYou)
+        #expect(first.repositoryColor == .orange)
+        #expect(first.task == "Plan the release")
+        #expect(first.others == 1)
+        #expect(first.collision == "Codex and Cursor Agent both edited PLAN.md")
+    }
+
+    @Test func listsOnlyTheLatestSteps() {
+        let steps = StatusBoardPayload(snapshot: snapshot, now: now).agents[0].steps
+        #expect(steps.count == StatusBoardPayload.maxSteps)
+        #expect(steps.map(\.target) == ["File1.swift", "File2.swift", "File3.swift", "File4.swift"])
+        #expect(steps[0].running)
+    }
+
+    @Test func leavesPathsAndTheCompanionsPartsOnTheMac() throws {
+        let json = String(decoding: try StatusBoardPayload(snapshot: snapshot, now: now).encoded(), as: UTF8.self)
+        #expect(!json.contains("/Users/me"))
+        #expect(!json.contains("worktreePath"))
+        #expect(!json.contains("permissionRequest"))
+        #expect(!json.contains("rm -rf dist"))
+        #expect(!json.contains("\"card\""))
+        #expect(!json.contains("symbol"))
+    }
+
+    /// The page (board.js) reads these names: renaming one breaks it.
+    @Test func encodesTheNamesThePageReads() throws {
+        let data = try StatusBoardPayload(snapshot: snapshot, now: now).encoded()
+        #expect(!data.contains(0x0A))
+        let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(Set(object.keys) == ["serverNow", "writtenAt", "mimamoriRunning", "agents"])
+        #expect(object["serverNow"] as? Double == 1_800_000_000)
+        let agents = try #require(object["agents"] as? [[String: Any]])
+        #expect(Set(agents[0].keys) == ["repository", "repositoryColor", "worktree", "agent", "state", "status", "since",
+                                        "task", "steps", "others", "collision"])
+        #expect(agents[0]["state"] as? String == "needsYou")
+        // Seconds since 1970, give or take the rounding of a Date.
+        let since = try #require(agents[0]["since"] as? Double)
+        #expect(abs(since - (1_800_000_000 - 90)) < 0.001)
+        let step = try #require((agents[0]["steps"] as? [[String: Any]])?.first)
+        #expect(Set(step.keys) == ["tool", "target", "running"])
+        // What an agent doesn't have stays out, rather than going as null.
+        #expect(Set(agents[1].keys) == ["repository", "worktree", "agent", "state", "status", "since", "steps", "others"])
+    }
+
+    @Test func survivesTheTripToThePage() throws {
+        let payload = StatusBoardPayload(snapshot: snapshot, now: now)
+        #expect(try StatusBoardPayload.decode(payload.encoded()) == payload)
+    }
+
+    @Test func showsNoTasksWhenTheyAreKeptOnTheMac() throws {
+        var kept = snapshot
+        kept.agents = kept.agents.map { agent in
+            var agent = agent
+            agent.task = nil
+            agent.steps = []
+            return agent
+        }
+        let payload = StatusBoardPayload(snapshot: kept, now: now)
+        #expect(payload.agents.allSatisfy { $0.task == nil && $0.steps.isEmpty })
+    }
+
+    @Test func saysWhenMimamoriHasQuit() {
+        let payload = StatusBoardPayload(snapshot: AgentWidgetSnapshot(writtenAt: now, mimamoriRunning: false), now: now)
+        #expect(!payload.mimamoriRunning)
+        #expect(payload.agents.isEmpty)
+    }
+}
