@@ -8,6 +8,16 @@ the ones the update window and the release page show, are in [docs/releases](doc
 
 ## [Unreleased]
 
+### Added
+
+- **A status board for an iPad on your desk**: turn on **Show agents on a status board** in the new
+  **Settings › Status Board**, and scan its code with an iPad's camera. Safari then shows your
+  agents as the widgets do, whoever needs you first with an orange glow around the screen, and
+  changes as soon as they do. It works on iPadOS 15 or later, so an iPad too old for the iPhone
+  app can keep your agents in view; add it to the Home Screen for a full-screen board. Only a
+  browser with the board's link can open it, and **New Link…** makes the old one stop working
+  ([#134](https://github.com/CocoaBeans/mimamori/pull/134)).
+
 ### Changed
 
 - **The iPhone says why it can't find your Mac on Wi-Fi**: after ten seconds of looking it says the
