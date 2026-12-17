@@ -45,6 +45,15 @@ public struct AppSettings: Codable, Hashable, Sendable {
     /// Show the agents on paired iPhones. Off until you turn it on: nothing listens on the network
     /// or advertises itself before then.
     public var companionEnabled: Bool = false
+    /// Serve the status board, a page that shows the agents in a browser on the local network, for
+    /// an iPad too old for the companion. Off until you turn it on, like the companion.
+    public var statusBoardEnabled: Bool = false
+    /// The key in the board's link; empty until the board is first turned on. A new key makes the
+    /// old link stop working.
+    public var statusBoardKey: String = ""
+    /// The port the board listens on, kept so its link stays the same from one launch to the next.
+    public var statusBoardPort: Int = AppSettings.defaultStatusBoardPort
+    public static let defaultStatusBoardPort = 8737
     public var customAgentNames: [String] = []
     public var agentsWindowFloats: Bool = false
     /// Rows show the task, recent steps and files; off for one-line-per-agent rows.
@@ -99,6 +108,9 @@ public struct AppSettings: Codable, Hashable, Sendable {
         notifyOnAgentCollision = c.decode(.notifyOnAgentCollision, or: defaults.notifyOnAgentCollision)
         showTasksInWidgets = c.decode(.showTasksInWidgets, or: defaults.showTasksInWidgets)
         companionEnabled = c.decode(.companionEnabled, or: defaults.companionEnabled)
+        statusBoardEnabled = c.decode(.statusBoardEnabled, or: defaults.statusBoardEnabled)
+        statusBoardKey = c.decode(.statusBoardKey, or: defaults.statusBoardKey)
+        statusBoardPort = c.decode(.statusBoardPort, or: defaults.statusBoardPort)
         customAgentNames = c.decode(.customAgentNames, or: defaults.customAgentNames)
         agentsWindowFloats = c.decode(.agentsWindowFloats, or: defaults.agentsWindowFloats)
         agentsWindowDetailed = c.decode(.agentsWindowDetailed, or: defaults.agentsWindowDetailed)

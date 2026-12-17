@@ -199,8 +199,8 @@ private struct WaitingForPhone: View {
     }
 }
 
-/// `text` as a QR code, its modules kept sharp.
-private struct QRCodeImage: View {
+/// `text` as a QR code, its modules kept sharp. The status board's link uses it too.
+struct QRCodeImage: View {
     let text: String
 
     var body: some View {

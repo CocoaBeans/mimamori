@@ -297,3 +297,79 @@ struct StatusBoardPayloadTests {
         #expect(payload.agents.isEmpty)
     }
 }
+
+@Suite("Status board: page, link and settings")
+struct StatusBoardPageTests {
+    private func text(_ file: StatusBoardFile) throws -> String {
+        String(decoding: try #require(StatusBoardPage.data(for: file)), as: UTF8.self)
+    }
+
+    @Test func servesEveryFileButTheIcon() throws {
+        for file in StatusBoardFile.allCases where file != .icon {
+            #expect(try !text(file).isEmpty)
+        }
+        #expect(StatusBoardPage.data(for: .icon) == nil)
+    }
+
+    /// The page's links are relative, so they stay under the key; each must be one the board serves.
+    @Test func linksOnlyToWhatTheBoardServes() throws {
+        let page = try text(.page)
+        for file in [StatusBoardFile.style, .script, .icon] {
+            #expect(page.contains("\"\(file.rawValue)\""))
+            #expect(StatusBoardRoute(method: "GET", path: "/b/k/\(file.rawValue)", key: "k") == .file(file))
+        }
+        let script = try text(.script)
+        #expect(script.contains("new EventSource('events')"))
+        #expect(script.contains("fetch('agents.json'"))
+        #expect(StatusBoardRoute(method: "GET", path: "/b/k/events", key: "k") == .events)
+        // Nothing from elsewhere: the page loads only its own files. The SVG namespace is a name, not a link.
+        let code = script.replacingOccurrences(of: "'http://www.w3.org/2000/svg'", with: "")
+        #expect(!page.contains("http://") && !page.contains("https://"))
+        #expect(!code.contains("http://") && !code.contains("https://"))
+    }
+
+    /// Safari 15 is the board's oldest browser: these would leave it blank or broken there.
+    @Test func keepsToWhatSafari15Runs() throws {
+        // Comments name what is left out, so only the code is checked.
+        let style = try text(.style).replacingOccurrences(of: #"/\*[\s\S]*?\*/"#, with: "", options: .regularExpression)
+        let script = try text(.script).split(separator: "\n")
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+            .joined(separator: "\n")
+        for newer in ["color-mix(", ":has(", "dvh", "@container"] {
+            #expect(!style.contains(newer), "board.css uses \(newer)")
+        }
+        for newer in [".at(", "structuredClone", "Object.hasOwn", "import ", "export "] {
+            #expect(!script.contains(newer), "board.js uses \(newer)")
+        }
+    }
+
+    /// board.js draws from these names; StatusBoardPayloadTests checks the payload sends them.
+    @Test func readsThePayloadsNames() throws {
+        let script = try text(.script)
+        for name in ["serverNow", "writtenAt", "mimamoriRunning", "agents", "repositoryColor", "worktree",
+                     "state", "status", "since", "task", "steps", "others", "collision", "running", "target", "tool"] {
+            #expect(script.contains(".\(name)"), "board.js doesn't read \(name)")
+        }
+    }
+
+    @Test func makesALinkWithTheMacsName() throws {
+        let link = try #require(StatusBoardRoute.link(host: "studio.local", port: 8737, key: "AbCdEfGhIjKlMnOp"))
+        #expect(link.absoluteString == "http://studio.local:8737/b/AbCdEfGhIjKlMnOp/")
+    }
+
+    @Test func isOffUntilTurnedOnAndKeepsItsLink() throws {
+        let fresh = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"companionEnabled": true}"#.utf8))
+        #expect(!fresh.statusBoardEnabled)
+        #expect(fresh.statusBoardKey.isEmpty)
+        #expect(fresh.statusBoardPort == AppSettings.defaultStatusBoardPort)
+
+        var settings = AppSettings()
+        settings.statusBoardEnabled = true
+        settings.statusBoardKey = "AbCdEfGhIjKlMnOp"
+        settings.statusBoardPort = 50123
+        let loaded = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(loaded.statusBoardEnabled)
+        #expect(loaded.statusBoardKey == "AbCdEfGhIjKlMnOp")
+        #expect(loaded.statusBoardPort == 50123)
+    }
+}

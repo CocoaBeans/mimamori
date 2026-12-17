@@ -3,7 +3,7 @@ import MimamoriCore
 
 /// The panes of the Settings window, so a button elsewhere can open the one it is about.
 enum SettingsTab: String, Hashable, CaseIterable {
-    case general, snapshots, attention, agents, companion
+    case general, snapshots, attention, agents, companion, statusBoard
 }
 
 struct SettingsView: View {
@@ -17,6 +17,7 @@ struct SettingsView: View {
             Tab("Attention", systemImage: "exclamationmark.triangle", value: .attention) { AttentionSettingsView() }
             Tab("Agents", systemImage: "sparkles", value: .agents) { AgentSettingsView() }
             Tab("iPhone", systemImage: "iphone", value: .companion) { CompanionSettingsView() }
+            Tab("Status Board", systemImage: "ipad.landscape", value: .statusBoard) { StatusBoardSettingsView() }
         }
         .frame(width: 560, height: 560)
     }

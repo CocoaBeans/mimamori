@@ -125,6 +125,8 @@ final class AppModel {
     @ObservationIgnored private let widgets = WidgetPublisher()
     /// The iPhone companion: paired phones, and whether it's on.
     let companion = CompanionController()
+    /// The status board: the agents on a page for a browser on the local network.
+    let statusBoard = StatusBoardController()
     @ObservationIgnored private var quitObserver: NSObjectProtocol?
 
     init() {
@@ -176,11 +178,16 @@ final class AppModel {
         connectCompanionToPermissions()
         quitObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil,
                                                               queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.widgets.appQuitting() }
+            MainActor.assumeIsolated {
+                self?.widgets.appQuitting()
+                self?.statusBoard.appQuitting()
+            }
         }
         companion.actionsFor = { [weak self] worktree in self?.companionActions(for: worktree) }
         companion.cloudForEveryPhone = debugFlags.contains("companion:cloud")
         companion.setOn(companionWanted(settings))
+        statusBoard.onPortChange = { [weak self] port in self?.statusBoardMoved(to: port) }
+        applyStatusBoard(settings)
         #if DEBUG
         DebugHooks.start(model: self)
         #endif
@@ -811,6 +818,10 @@ final class AppModel {
         if old.showTasksInWidgets != newValue.showTasksInWidgets {
             publishWidgets()
         }
+        if old.statusBoardEnabled != newValue.statusBoardEnabled || old.statusBoardKey != newValue.statusBoardKey
+            || old.statusBoardPort != newValue.statusBoardPort {
+            applyStatusBoard(newValue)
+        }
     }
 
     func settingsBinding<T>(_ keyPath: WritableKeyPath<AppSettings, T>) -> (get: () -> T, set: (T) -> Void) {
@@ -857,7 +868,46 @@ final class AppModel {
     func publishWidgets() {
         let agents = widgetAgents()
         widgets.update(agents)
+        statusBoard.update(agents)
         if companion.isOn { companion.update(companionAgents()) }
+    }
+
+    // MARK: Status board
+
+    /// The board's link, while it's on.
+    var statusBoardLink: URL? { statusBoard.link(key: settings.statusBoardKey) }
+
+    /// Makes the board's link new: the old one stops working at once.
+    func newStatusBoardLink() {
+        var copy = settings
+        copy.statusBoardKey = StatusBoardKey.make()
+        updateSettings(copy)
+    }
+
+    /// Starts or stops the board as the settings say, with a key of its own the first time.
+    private func applyStatusBoard(_ settings: AppSettings) {
+        guard settings.statusBoardEnabled else {
+            statusBoard.setOn(false, key: "", port: 0)
+            return
+        }
+        guard StatusBoardKey.isValid(settings.statusBoardKey) else {
+            // Saving the new key comes back here with it.
+            var copy = settings
+            copy.statusBoardKey = StatusBoardKey.make()
+            updateSettings(copy)
+            return
+        }
+        statusBoard.setOn(true, key: settings.statusBoardKey, port: settings.statusBoardPort)
+        statusBoard.update(widgetAgents())
+    }
+
+    /// The port it asked for was taken, so it listens on another: keep that one, for the same link
+    /// at the next launch.
+    private func statusBoardMoved(to port: Int) {
+        guard port != settings.statusBoardPort else { return }
+        var copy = settings
+        copy.statusBoardPort = port
+        updateSettings(copy)
     }
 
     /// The companion is on when Settings says so, or in a debug run with MIMAMORI_DEBUG_FLAGS=companion.

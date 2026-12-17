@@ -36,6 +36,17 @@ public enum StatusBoardRoute: Sendable, Equatable {
         "/b/\(key)/"
     }
 
+    /// The board's link on `host`, such as the Mac's Bonjour name `name.local`, which stays the
+    /// same when the Mac's address changes.
+    public static func link(host: String, port: Int, key: String) -> URL? {
+        var components = URLComponents()
+        components.scheme = "http"
+        components.host = host
+        components.port = port
+        components.path = path(forKey: key)
+        return components.url
+    }
+
     /// The route for a request, given the board's key. A wrong key is the same not-found as any
     /// other path, whatever the method, so a guess learns nothing.
     public init(method: String, path: String, key: String) {

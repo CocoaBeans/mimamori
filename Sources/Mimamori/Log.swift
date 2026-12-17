@@ -12,6 +12,8 @@ enum Log {
     static let widgets = Logger(subsystem: subsystem, category: "widgets")
     /// The iPhone companion's listener and connections.
     static let companion = Logger(subsystem: subsystem, category: "companion")
+    /// The status board's listener.
+    static let statusBoard = Logger(subsystem: subsystem, category: "status-board")
     /// Saving and loading Mimamori's own state.
     static let state = Logger(subsystem: subsystem, category: "state")
 }
