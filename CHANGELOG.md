@@ -8,6 +8,15 @@ the ones the update window and the release page show, are in [docs/releases](doc
 
 ## [Unreleased]
 
+### Fixed
+
+- **The iPhone's Live Activity stays current in the background**: iOS turns down every update the
+  app makes to it from the background, even while it keeps running, so it went out of date a few
+  minutes after you left the app. Now your Mac updates it through Apple's push service whenever
+  the app isn't open, away from home too: add a push key (a `.p8` file from your Apple Developer
+  account) with **Add Push Key…** in **Settings › iPhone**. For iPhone apps you build yourself
+  ([#136](https://github.com/CocoaBeans/mimamori/pull/136)).
+
 ## [1.10.0] - 2026-12-24
 
 ### Changed
@@ -135,12 +144,6 @@ the ones the update window and the release page show, are in [docs/releases](doc
 
 ### Fixed
 
-- **The iPhone's Live Activity stays current in the background**: iOS turns down every update the
-  app makes to it from the background, even while it keeps running, so it went out of date a few
-  minutes after you left the app. Now your Mac updates it through Apple's push service whenever
-  the app isn't open, away from home too: add a push key (a `.p8` file from your Apple Developer
-  account) with **Add Push Key…** in **Settings › iPhone**. For iPhone apps you build yourself
-  ([#PR](https://github.com/CocoaBeans/mimamori/pull/PR)).
 - **No more permission alerts for OMP calls its host allowed at once**: run by Orca with bypass
   permissions, OMP still asks Orca to approve each call, and Orca says yes within milliseconds,
   but Mimamori told you OMP needed permission anyway. The extension now waits a second and a half
