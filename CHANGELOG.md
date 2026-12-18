@@ -8,6 +8,13 @@ the ones the update window and the release page show, are in [docs/releases](doc
 
 ## [Unreleased]
 
+### Added
+
+- **Haptics on the iPhone while it's open**: turn on **Haptics while Mimamori is open** in the
+  iPhone's settings to feel a tap when an agent finishes a turn or two agents edit the same file,
+  as their notifications buzz the iPhone when Mimamori isn't open. Off by default, so an iPhone on
+  a stand doesn't buzz against the desk ([#136](https://github.com/CocoaBeans/mimamori/pull/136)).
+
 ## [1.8.0] - 2026-12-17
 
 ### Added

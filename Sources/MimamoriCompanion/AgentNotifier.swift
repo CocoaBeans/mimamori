@@ -1,5 +1,6 @@
 import Foundation
 import MimamoriShared
+import UIKit
 import UserNotifications
 
 /// What the iPhone notifies you of, as the Mac does: an agent needs you, finished a turn, or
@@ -10,10 +11,14 @@ enum CompanionNotificationSetting {
     static let collision = "notifyCollision"
     /// Keep running in the background, so notifications come while the app isn't on screen.
     static let staysConnected = "staysConnectedInBackground"
+    /// A tap for finished turns and collisions while the app is open, where they show no banner.
+    static let foregroundHaptics = "foregroundHaptics"
 
-    /// The Mac's defaults: who needs you and collisions on, finished turns off.
+    /// The Mac's defaults: who needs you and collisions on, finished turns off. No haptics until
+    /// you ask: an iPhone on a stand would buzz against the desk.
     static func register(in defaults: UserDefaults = .standard) {
-        defaults.register(defaults: [needsYou: true, turnFinished: false, collision: true, staysConnected: false])
+        defaults.register(defaults: [needsYou: true, turnFinished: false, collision: true, staysConnected: false,
+                                     foregroundHaptics: false])
     }
 }
 
@@ -26,6 +31,7 @@ final class AgentNotifier: NSObject, UNUserNotificationCenterDelegate {
     private let defaults: UserDefaults
     private var previous: [AgentWidgetSnapshot.Agent]?
     private var askedForPermission = false
+    private var lastHaptic: Date?
     /// Sends a notification's Allow or Deny to the Mac: nil once it took it, otherwise why not.
     var answer: (@MainActor (_ requestID: String, _ allow: Bool) async -> String?)?
 
@@ -106,7 +112,7 @@ final class AgentNotifier: NSObject, UNUserNotificationCenterDelegate {
         content.title = "Couldn't \(allow ? "allow" : "deny") from your iPhone"
         content.body = failure
         content.sound = .default
-        content.userInfo = ["kind": "answerFailed"]
+        content.userInfo = ["kind": CompanionForegroundAlert.answerFailed]
         center.add(UNNotificationRequest(identifier: Self.answerFailedID, content: content, trigger: nil))
     }
 
@@ -126,14 +132,31 @@ final class AgentNotifier: NSObject, UNUserNotificationCenterDelegate {
 
     // MARK: UNUserNotificationCenterDelegate
 
-    /// With the app open, the cards already show what changed: only who needs you gets a banner.
+    /// With the app open, the cards already show what changed: only who needs you gets a banner,
+    /// and the other kinds a tap if you turned haptics on.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification)
         async -> UNNotificationPresentationOptions {
         let info = notification.request.content.userInfo
-        let kind = info["kind"] as? String
-        // An update that only adds or drops Allow and Deny has been announced already.
-        if info["quiet"] as? Bool == true { return [.list] }
-        return kind == CompanionAlerts.Kind.needsYou.rawValue || kind == "answerFailed" ? [.banner, .list, .sound] : [.list]
+        let shown = await present(kind: info["kind"] as? String, quiet: info["quiet"] as? Bool == true)
+        var options: UNNotificationPresentationOptions = [.list]
+        if shown.banner { options.insert(.banner) }
+        if shown.sound { options.insert(.sound) }
+        return options
+    }
+
+    /// How a notification shows with the app open; taps now if it should.
+    private func present(kind: String?, quiet: Bool) -> CompanionForegroundAlert {
+        let haptics = defaults.bool(forKey: CompanionNotificationSetting.foregroundHaptics)
+        let shown = CompanionForegroundAlert.make(kind: kind, quiet: quiet, haptics: haptics)
+        if let haptic = shown.haptic { tap(haptic) }
+        return shown
+    }
+
+    private func tap(_ haptic: CompanionForegroundAlert.Haptic) {
+        let now = Date()
+        if let lastHaptic, now.timeIntervalSince(lastHaptic) < CompanionForegroundAlert.hapticSpacing { return }
+        lastHaptic = now
+        UINotificationFeedbackGenerator().notificationOccurred(haptic == .success ? .success : .warning)
     }
 
     /// A tap on a notification, or its Allow or Deny. iOS may have woken the app in the background

@@ -13,6 +13,7 @@ struct CompanionSettingsSheet: View {
     @AppStorage(CompanionNotificationSetting.turnFinished) private var turnFinished = false
     @AppStorage(CompanionNotificationSetting.collision) private var collision = true
     @AppStorage(CompanionNotificationSetting.staysConnected) private var staysConnected = false
+    @AppStorage(CompanionNotificationSetting.foregroundHaptics) private var foregroundHaptics = false
     @AppStorage(LiveActivitySetting.shows) private var showsLiveActivity = true
     @AppStorage(ScreenKeeper.keepsScreenOn) private var keepsScreenOn = false
     @AppStorage(ScreenKeeper.onlyWhileCharging) private var onlyWhileCharging = true
@@ -44,6 +45,14 @@ struct CompanionSettingsSheet: View {
                     } else {
                         Text("As your Mac does, while Mimamori is open.")
                     }
+                }
+
+                Section {
+                    Toggle("Haptics while Mimamori is open", isOn: $foregroundHaptics)
+                        .disabled(!turnFinished && !collision)
+                        .help("Tap when an agent finishes a turn or two agents edit the same file, while Mimamori is open")
+                } footer: {
+                    Text("While Mimamori is open, its cards show what changed instead of a banner. With this on, you also feel a tap when an agent finishes a turn or two agents edit the same file, for those you're notified of. An agent that needs you sounds either way.")
                 }
 
                 // App Store builds can't keep running in the background, so they have no switch for it.

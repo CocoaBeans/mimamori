@@ -110,3 +110,47 @@ public enum CompanionAlerts {
         return rest == 0 ? "\(minutes) min" : "\(minutes) min \(rest) s"
     }
 }
+
+/// How a notification shows while the app is open. The cards already show what changed, so only
+/// who needs you gets a banner and its sound; with haptics on, the other kinds give a tap, as
+/// their notifications buzz the iPhone when it's in the background.
+public struct CompanionForegroundAlert: Sendable, Equatable {
+    /// The iPhone's standard notification haptics.
+    public enum Haptic: Sendable, Equatable {
+        case success, warning
+    }
+
+    public var banner = false
+    public var sound = false
+    public var haptic: Haptic?
+
+    public init(banner: Bool = false, sound: Bool = false, haptic: Haptic? = nil) {
+        self.banner = banner
+        self.sound = sound
+        self.haptic = haptic
+    }
+
+    /// The kind as the notification's `kind` says; `quiet` for one that only adds or drops Allow
+    /// and Deny, announced already.
+    public static func make(kind: String?, quiet: Bool, haptics: Bool) -> CompanionForegroundAlert {
+        if quiet { return CompanionForegroundAlert() }
+        switch kind {
+        // Its sound buzzes the iPhone already, as iOS's sound settings say.
+        case CompanionAlerts.Kind.needsYou.rawValue, answerFailed:
+            return CompanionForegroundAlert(banner: true, sound: true)
+        case CompanionAlerts.Kind.turnFinished.rawValue:
+            return CompanionForegroundAlert(haptic: haptics ? .success : nil)
+        case CompanionAlerts.Kind.collision.rawValue:
+            return CompanionForegroundAlert(haptic: haptics ? .warning : nil)
+        default:
+            return CompanionForegroundAlert()
+        }
+    }
+
+    /// The kind of the notification that says the Mac didn't take an answer.
+    public static let answerFailed = "answerFailed"
+
+    /// Taps closer together than this are one: an alert can come both from the Mac and through
+    /// iCloud, and several agents can finish at once.
+    public static let hapticSpacing: TimeInterval = 2
+}

@@ -116,3 +116,33 @@ struct CompanionAlertsTests {
         #expect(CompanionAlerts.duration(90) == "1 min 30 s")
     }
 }
+
+@Suite("Companion alerts with the app open")
+struct CompanionForegroundAlertTests {
+    private func shown(_ kind: CompanionAlerts.Kind, quiet: Bool = false, haptics: Bool) -> CompanionForegroundAlert {
+        CompanionForegroundAlert.make(kind: kind.rawValue, quiet: quiet, haptics: haptics)
+    }
+
+    @Test func whoNeedsYouGetsABannerAndSoundButNoExtraTap() {
+        for haptics in [false, true] {
+            #expect(shown(.needsYou, haptics: haptics) == .init(banner: true, sound: true))
+            #expect(CompanionForegroundAlert.make(kind: CompanionForegroundAlert.answerFailed, quiet: false, haptics: haptics)
+                    == .init(banner: true, sound: true))
+        }
+    }
+
+    @Test func finishedTurnsAndCollisionsTapOnlyWithHapticsOn() {
+        #expect(shown(.turnFinished, haptics: false) == .init())
+        #expect(shown(.collision, haptics: false) == .init())
+        #expect(shown(.turnFinished, haptics: true) == .init(haptic: .success))
+        #expect(shown(.collision, haptics: true) == .init(haptic: .warning))
+    }
+
+    @Test func aQuietUpdateOrAnUnknownKindShowsNothing() {
+        for kind in [CompanionAlerts.Kind.needsYou, .turnFinished, .collision] {
+            #expect(shown(kind, quiet: true, haptics: true) == .init())
+        }
+        #expect(CompanionForegroundAlert.make(kind: nil, quiet: false, haptics: true) == .init())
+        #expect(CompanionForegroundAlert.make(kind: "somethingNew", quiet: false, haptics: true) == .init())
+    }
+}
