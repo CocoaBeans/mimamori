@@ -14,9 +14,12 @@ public struct CompanionPairings: Codable, Hashable, Sendable {
         public var readsCloud: Bool?
         /// The kinds of alert it said it tells you of; nil for all.
         public var cloudAlerts: [String]?
+        /// Where to push its Live Activity, as it last said; kept, so pushes go on after the Mac
+        /// restarts while the phone is away.
+        public var liveActivity: CompanionMessage.LiveActivity?
 
         public init(id: String, name: String, model: String? = nil, pairedAt: Date, lastSeen: Date? = nil,
-                    readsCloud: Bool? = nil, cloudAlerts: [String]? = nil) {
+                    readsCloud: Bool? = nil, cloudAlerts: [String]? = nil, liveActivity: CompanionMessage.LiveActivity? = nil) {
             self.id = id
             self.name = name
             self.model = model
@@ -24,6 +27,7 @@ public struct CompanionPairings: Codable, Hashable, Sendable {
             self.lastSeen = lastSeen
             self.readsCloud = readsCloud
             self.cloudAlerts = cloudAlerts
+            self.liveActivity = liveActivity
         }
     }
 
