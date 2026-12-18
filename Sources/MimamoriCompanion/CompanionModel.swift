@@ -177,6 +177,12 @@ final class CompanionModel {
             MainActor.assumeIsolated { self?.pathChanged(path) }
         }
         pathMonitor.start(queue: .main)
+        // Where the Mac should push the Live Activity, as it changes; a Mac that isn't connected
+        // hears it when it next asks.
+        liveActivity.onReport = { [weak self] report in
+            guard let self, self.demo == nil else { return }
+            self.send(CompanionMessage(liveActivity: report))
+        }
     }
 
     /// Starts browsing, which asks for local network access the first time.
@@ -369,6 +375,8 @@ final class CompanionModel {
         answers = [:]
         actions = nil
         notifier.reset()
+        // The demo's Live Activity is the app's own to update.
+        liveActivity.forgetMacPushes()
         let demo = CompanionDemo(sample: sample)
         self.demo = demo
         status = .connected(demo.macName)
@@ -564,6 +572,8 @@ final class CompanionModel {
                 justPaired = mac
             }
             Task { await notifier.requestAuthorizationIfNeeded() }
+            // Until this Mac says it pushes: one from before Live Activity pushes never says.
+            liveActivity.forgetMacPushes()
             // A new connection starts with nothing watched on the Mac's side.
             if let watching { send(CompanionMessage(watchActions: watching)) }
             // Saying it reads iCloud is what has the Mac write there for this phone.
@@ -641,6 +651,12 @@ final class CompanionModel {
             if let challenge = message.challenge { prove(challenge) }
             if let result = message.answerResult { answerResultArrived(result) }
             if let reach = message.reach { remember(reach) }
+            // The Mac asks this once the phone has proved its pairing, and only then takes the
+            // Live Activity's token.
+            if let pushes = message.pushesLiveActivity, demo == nil {
+                liveActivity.macSaid(pushes: pushes)
+                send(CompanionMessage(liveActivity: liveActivity.currentReport))
+            }
             if let actions = message.actions, actions.worktreePath == watching { self.actions = actions }
             guard let snapshot = message.snapshot else { continue }
             let now = Date()

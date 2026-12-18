@@ -17,12 +17,19 @@ final class CompanionController {
     private(set) var pairingStartedAt: Date?
     /// Phones connected now, by pairing id. Their alerts come over the connection, not iCloud.
     private(set) var connected: Set<String> = [] {
-        didSet { cloud.connected = connected }
+        didSet {
+            cloud.connected = connected
+            pusher.connected = connected
+        }
     }
     /// What's keeping phones from connecting, in a sentence; nil while all is well.
     private(set) var problem: String?
     /// What's keeping the records for phones away from home from reaching iCloud; nil while all is well.
     private(set) var cloudProblem: String?
+    /// The push key's id, while the Mac has one to update phones' Live Activities with.
+    private(set) var pushKeyID: String?
+    /// What's keeping Live Activity pushes from getting through; nil while all is well.
+    private(set) var pushProblem: String?
     /// Write iCloud records for every paired phone, not only those that read them: for trying the
     /// Mac's side before a phone does. Set by AppModel from MIMAMORI_DEBUG_FLAGS=companion:cloud.
     @ObservationIgnored var cloudForEveryPhone = false {
@@ -43,6 +50,7 @@ final class CompanionController {
     @ObservationIgnored private var pendingUpdate: Task<Void, Never>?
     @ObservationIgnored private let publisher = CompanionPublisher()
     @ObservationIgnored private let cloud = CompanionCloudPublisher()
+    @ObservationIgnored private let pusher = LiveActivityPusher()
     @ObservationIgnored private let url: URL
     @ObservationIgnored private let keychain: CompanionKeychain
 
@@ -61,6 +69,11 @@ final class CompanionController {
         publisher.onPort = { [weak self] port in self?.listening(on: port) }
         publisher.reach = { [weak self] in self?.reach }
         cloud.onProblem = { [weak self] problem in self?.cloudProblem = problem }
+        pushKeyID = pusher.keyID
+        pusher.onProblem = { [weak self] problem in self?.pushProblem = problem }
+        pusher.onTokenGone = { [weak self] id in self?.liveActivityTokenGone(id) }
+        publisher.onLiveActivity = { [weak self] liveActivity, pairingID in self?.said(liveActivity, pairingID: pairingID) }
+        publisher.pushesLiveActivity = { [weak self] in self?.pushKeyID != nil }
         cloud.onAnswer = { [weak self] answer, pairingID in
             guard let result = self?.answered(answer, pairingID: pairingID) else { return }
             if !result.accepted {
@@ -96,12 +109,14 @@ final class CompanionController {
             restart()
         } else {
             publisher.stop()
+            pusher.stop()
             endPairing()
             connected.removeAll()
             problem = nil
             cloudProblem = nil
         }
         updateCloudPhones()
+        updatePushPhones()
     }
 
     /// The agents as they are now, for the phones.
@@ -109,6 +124,7 @@ final class CompanionController {
         guard isOn else { return }
         publisher.update(agents)
         cloud.update(agents)
+        pusher.update(agents)
     }
 
     /// The agents once the change under way is done: a request coming or going changes the
@@ -164,17 +180,19 @@ final class CompanionController {
     func remove(_ phone: CompanionPairings.Phone) {
         pairings.phones.removeAll { $0.id == phone.id }
         cloud.forget(phone.id)
+        updatePushPhones()
         keychain.delete(phone.id)
         connected.remove(phone.id)
         save()
         restart()
     }
 
-    /// Every pairing's secret and the list, as Uninstall removes them.
+    /// Every pairing's secret, the push key and the list, as Uninstall removes them.
     func removeAll() {
         for phone in pairings.phones { cloud.forget(phone.id) }
         setOn(false)
         keychain.deleteAll()
+        removePushKey()
         pairings.phones.removeAll()
     }
 
@@ -203,6 +221,47 @@ final class CompanionController {
             if let wanted = phone.cloudAlerts { kinds[phone.id] = Set(wanted) }
         }
         cloud.setPhones(reading.compactMap { keychain.key(for: $0.id) }, alertKinds: kinds)
+    }
+
+    // MARK: Live Activity pushes
+
+    /// Keeps the push key from a .p8 file the developer account gave, and pushes with it.
+    func addPushKey(fileName: String, data: Data) throws {
+        try pusher.setKey(APNsKey(fileName: fileName, data: data))
+        pushKeyID = pusher.keyID
+        publisher.tellPushesLiveActivity(true)
+    }
+
+    func removePushKey() {
+        pusher.removeKey()
+        pushKeyID = nil
+        publisher.tellPushesLiveActivity(false)
+    }
+
+    /// The phones' Live Activities to push to: those that said where, while the companion is on.
+    private func updatePushPhones() {
+        guard isOn else {
+            pusher.stop()
+            return
+        }
+        let liveActivities = pairings.phones.reduce(into: [String: CompanionMessage.LiveActivity]()) { all, phone in
+            if let liveActivity = phone.liveActivity { all[phone.id] = liveActivity }
+        }
+        pusher.setPhones(liveActivities)
+    }
+
+    private func said(_ liveActivity: CompanionMessage.LiveActivity, pairingID: String) {
+        guard let index = pairings.phones.firstIndex(where: { $0.id == pairingID }),
+              pairings.phones[index].liveActivity != liveActivity else { return }
+        pairings.phones[index].liveActivity = liveActivity
+        save()
+        updatePushPhones()
+    }
+
+    private func liveActivityTokenGone(_ pairingID: String) {
+        guard let index = pairings.phones.firstIndex(where: { $0.id == pairingID }) else { return }
+        pairings.phones[index].liveActivity?.token = nil
+        save()
     }
 
     private func said(_ hello: CompanionMessage.Hello) {

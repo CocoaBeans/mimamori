@@ -19,6 +19,11 @@ enum LiveActivitySetting {
 /// leave it, and a Live Activity it left up would go on showing old states as current. It starts
 /// while the app is in front, the only time iOS allows, follows each snapshot, and ends when the
 /// app lets go of the Mac.
+///
+/// iOS takes no updates from the app while it's in the background, even kept running (2026-12-17:
+/// all but the one sent as it leaves the front). So it asks for a push token, which the Mac gets
+/// with where the app is, and a Mac with a push key updates the Live Activity by push whenever the
+/// app isn't in front.
 @MainActor
 final class LiveActivityController {
     private static let log = Logger(subsystem: "com.kevinross.Mimamori.Companion", category: "live-activity")
@@ -56,12 +61,56 @@ final class LiveActivityController {
     private var watcher: Task<Void, Never>?
     /// The background log already says Live Activities are off.
     private var loggedDisabled = false
+    /// The Live Activity's push token, once iOS gives one.
+    private var pushToken: Data?
+    private var tokenWatcher: Task<Void, Never>?
+    private var contentWatcher: Task<Void, Never>?
+    /// Updates that reached the Live Activity while the app was in the background: the Mac's pushes.
+    private var pushedUpdates = 0
+    /// When the app last left the front: the update it sends then reaches the Live Activity too.
+    private var backgroundSince = Date.distantPast
+    /// Whether the phone is connected to the Mac, as the latest `show` said.
+    private var connected = false
+    /// Whether the app updates the Live Activity itself now: in front and connected, or always,
+    /// with a Mac that doesn't push. In front but out of touch, the Mac's pushes know better.
+    private var updatesItself: Bool {
+        !macPushes || (appIsActive && connected)
+    }
+    /// Where the Mac should push the Live Activity, sent on to it each time this changes.
+    var onReport: ((CompanionMessage.LiveActivity) -> Void)?
+    /// The connected Mac updates the Live Activity by push while the app isn't in front, so the app
+    /// sends nothing then, which iOS wouldn't take anyway.
+    private(set) var macPushes = false
+    /// What the background log last said of the Mac's pushes, so reconnecting doesn't repeat it.
+    private var loggedMacPushes: Bool?
+
+    /// The Mac said whether it pushes.
+    func macSaid(pushes: Bool) {
+        macPushes = pushes
+        guard pushes != loggedMacPushes else { return }
+        loggedMacPushes = pushes
+        BackgroundLog.shared.add(.liveActivity, pushes ? "The Mac updates the Live Activity by push while the app is in the background"
+                                                       : "The Mac doesn't push Live Activity updates: it has no push key")
+    }
+
+    /// A new connection, or the demo: the app updates the Live Activity until a Mac says it pushes.
+    func forgetMacPushes() {
+        macPushes = false
+    }
     /// Whether the app is in front. Leaving it, the latest goes out at once, as nothing else shows
     /// it now; coming back, the log says how the updates went meanwhile.
     var appIsActive = true {
         didSet {
             guard appIsActive != oldValue else { return }
+            report()
+            if !appIsActive { backgroundSince = Date() }
             if appIsActive {
+                if pushedUpdates > 0 {
+                    BackgroundLog.shared.add(.liveActivity, "In the background: the Mac's pushes updated the Live Activity \(pushedUpdates == 1 ? "once" : "\(pushedUpdates) times")")
+                }
+                pushedUpdates = 0
+                // What the Mac pushed meanwhile may not be the latest here: the app takes over.
+                if updatesItself, macPushes, activity != nil { Task { await send(force: true) } }
                 if backgroundUpdates > 0 {
                     let updates = backgroundUpdates == 1 ? "1 Live Activity update" : "\(backgroundUpdates) Live Activity updates"
                     BackgroundLog.shared.add(.liveActivity, notTaken == 0
@@ -102,6 +151,7 @@ final class LiveActivityController {
         }
         // No snapshot is nothing heard yet, not every agent gone.
         if let snapshot { changes.note(snapshot.agents) }
+        self.connected = connected
         let state = AgentsActivityState(snapshot: snapshot, connected: connected, changedAt: changes.changedAt)
         if let activity, activity.attributes.macName != macName || isDueForRenewal {
             BackgroundLog.shared.add(.liveActivity, isDueForRenewal ? "Renewing the Live Activity before iOS's 8 hours run out"
@@ -114,6 +164,8 @@ final class LiveActivityController {
             guard appIsActive, connected, snapshot != nil else { return }
             start(macName: macName, state: state)
         } else if state != sent {
+            // In the background, or out of touch, the Mac's pushes do it.
+            guard updatesItself else { return }
             let urgent = state.isUrgent(comparedTo: sent)
             // An urgent change overtakes a routine update still waiting.
             guard sending == nil || (urgent && !sendingUrgent) else { return }
@@ -155,17 +207,68 @@ final class LiveActivityController {
         }
         loggedDisabled = false
         do {
-            let activity = try Activity.request(attributes: AgentsActivityAttributes(macName: macName),
-                                                content: Self.content(state), pushType: nil)
+            let activity = try Self.request(macName: macName, content: Self.content(state))
             self.activity = activity
             startedAt = Date()
             sent = state
             watch(activity)
             keepFresh()
+            report()
             BackgroundLog.shared.add(.liveActivity, "Started the Live Activity for \(macName)")
         } catch {
             Self.log.error("Couldn't start the Live Activity: \(error.localizedDescription, privacy: .public)")
             BackgroundLog.shared.add(.liveActivity, "Couldn't start the Live Activity: \(error.localizedDescription)")
+        }
+    }
+
+    /// A Live Activity the Mac can push to; one it can't if this build may not take pushes.
+    private static func request(macName: String,
+                                content: ActivityContent<AgentsActivityState>) throws -> Activity<AgentsActivityAttributes> {
+        let attributes = AgentsActivityAttributes(macName: macName)
+        do {
+            return try Activity.request(attributes: attributes, content: content, pushType: .token)
+        } catch {
+            BackgroundLog.shared.add(.liveActivity, "The Live Activity can't take pushes (\(error.localizedDescription)): the app updates it alone")
+            return try Activity.request(attributes: attributes, content: content, pushType: nil)
+        }
+    }
+
+    // MARK: Pushes
+
+    private static let provisioningProfile: Data? = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision")
+        .flatMap { try? Data(contentsOf: $0) }
+
+    /// Where the Mac should push the Live Activity now, and whether the app is in front.
+    var currentReport: CompanionMessage.LiveActivity {
+        CompanionMessage.LiveActivity(token: activity == nil ? nil : pushToken,
+                                      bundleID: Bundle.main.bundleIdentifier ?? "",
+                                      environment: CompanionProvisioning.apsEnvironment(in: Self.provisioningProfile),
+                                      teamID: CompanionProvisioning.teamID(in: Self.provisioningProfile),
+                                      startedAt: startedAt, inFront: appIsActive)
+    }
+
+    private func report() {
+        onReport?(currentReport)
+    }
+
+    /// Follows the Live Activity's push token, which iOS can change, and counts the updates that
+    /// reach it while the app is in the background, which only the Mac's pushes can.
+    private func watchPushes(_ activity: Activity<AgentsActivityAttributes>) {
+        tokenWatcher?.cancel()
+        tokenWatcher = Task { [weak self] in
+            for await token in activity.pushTokenUpdates {
+                guard let self, self.activity?.id == activity.id else { return }
+                if self.pushToken == nil { BackgroundLog.shared.add(.liveActivity, "The Live Activity can take the Mac's pushes") }
+                self.pushToken = token
+                self.report()
+            }
+        }
+        contentWatcher?.cancel()
+        contentWatcher = Task { [weak self] in
+            for await _ in activity.contentUpdates {
+                guard let self, self.activity?.id == activity.id else { return }
+                if !self.appIsActive, Date().timeIntervalSince(self.backgroundSince) > 3 { self.pushedUpdates += 1 }
+            }
         }
     }
 
@@ -229,8 +332,9 @@ final class LiveActivityController {
         refresher = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: every)
-                guard !Task.isCancelled else { return }
-                await self?.send(force: true)
+                guard !Task.isCancelled, let self else { return }
+                // The Mac's pushes keep it fresh while the app doesn't update it.
+                if self.updatesItself { await self.send(force: true) }
             }
         }
     }
@@ -238,6 +342,7 @@ final class LiveActivityController {
     /// You swiped it away, or iOS ended it after its 8 hours: let it go. The app starts another
     /// the next time it's in front.
     private func watch(_ activity: Activity<AgentsActivityAttributes>) {
+        watchPushes(activity)
         watcher?.cancel()
         watcher = Task { [weak self] in
             for await state in activity.activityStateUpdates {
@@ -265,8 +370,17 @@ final class LiveActivityController {
         refresher = nil
         watcher?.cancel()
         watcher = nil
+        tokenWatcher?.cancel()
+        tokenWatcher = nil
+        contentWatcher?.cancel()
+        contentWatcher = nil
+        let had = activity != nil
         activity = nil
         startedAt = nil
         sent = nil
+        pushToken = nil
+        pushedUpdates = 0
+        // The Mac stops pushing to it.
+        if had { report() }
     }
 }

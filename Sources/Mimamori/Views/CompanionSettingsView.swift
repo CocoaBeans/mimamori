@@ -2,6 +2,7 @@ import AppKit
 import CoreImage.CIFilterBuiltins
 import MimamoriCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Settings › iPhone: show the agents on paired iPhones, pair one, and remove one.
 struct CompanionSettingsView: View {
@@ -11,6 +12,8 @@ struct CompanionSettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var pairing = false
     @State private var removing: CompanionPairings.Phone?
+    @State private var choosingPushKey = false
+    @State private var pushKeyError: String?
 
     private var companion: CompanionController { model.companion }
 
@@ -77,6 +80,41 @@ struct CompanionSettingsView: View {
                 Text("Away from this network")
             } footer: {
                 Text("With Tailscale on this Mac and your iPhone, signed in to the same tailnet, your iPhone reaches Mimamori from anywhere. Paired iPhones learn this Mac's tailnet address when they connect here, and use it when they can't find the Mac on their network; the connection stays encrypted with the pairing's key. An iPhone shows your agents this way while Mimamori is open on it.")
+            }
+
+            Section {
+                if let keyID = companion.pushKeyID {
+                    LabeledContent("Push key") {
+                        HStack {
+                            Text(keyID).monospaced().textSelection(.enabled)
+                            Button("Remove") { companion.removePushKey() }
+                                .help("Stop updating iPhones' Live Activities by push, and delete the key from this Mac's keychain")
+                                .accessibilityLabel("Remove push key \(keyID)")
+                        }
+                    }
+                } else {
+                    Button("Add Push Key…") { choosingPushKey = true }
+                        .help("Choose the .p8 file of a push key from the Apple Developer account that signs your iPhone app")
+                }
+                if let problem = pushKeyError ?? companion.pushProblem {
+                    Label(problem, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                }
+            } header: {
+                Text("Live Activity")
+            } footer: {
+                Text("iOS doesn't let the iPhone app update its Live Activity while it's in the background, so Mimamori can do it from this Mac through Apple's push service: with this, the Lock Screen stays current, even away from home. It works with an iPhone app you build and sign yourself: add a push key (a .p8 file from Keys in your Apple Developer account, with Apple Push Notifications service on) from the same team. The key stays in this Mac's keychain. What the Live Activity shows, your agents' names, states and latest steps, goes through Apple's push service as it is, not encrypted with the pairing's key.")
+            }
+        }
+        .fileImporter(isPresented: $choosingPushKey, allowedContentTypes: [UTType(filenameExtension: "p8") ?? .data]) { result in
+            pushKeyError = nil
+            guard case .success(let url) = result else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            do {
+                try companion.addPushKey(fileName: url.lastPathComponent, data: Data(contentsOf: url))
+            } catch {
+                pushKeyError = error.localizedDescription
             }
         }
         .formStyle(.grouped)

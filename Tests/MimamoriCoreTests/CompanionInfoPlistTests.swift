@@ -19,6 +19,8 @@ struct CompanionInfoPlistTests {
         let appStore = try plist("MimamoriCompanion-AppStore-Info.plist")
         #expect(full.removeValue(forKey: "UIBackgroundModes") as? [String] == ["audio"])
         #expect(full.removeValue(forKey: "NSSupportsLiveActivities") as? Bool == true)
+        // The Mac's pushes keep it current, more often than iOS allows by default.
+        #expect(full.removeValue(forKey: "NSSupportsLiveActivitiesFrequentUpdates") as? Bool == true)
         #expect(NSDictionary(dictionary: full).isEqual(to: appStore))
     }
 
@@ -26,5 +28,6 @@ struct CompanionInfoPlistTests {
         let appStore = try plist("MimamoriCompanion-AppStore-Info.plist")
         #expect(appStore["UIBackgroundModes"] == nil)
         #expect(appStore["NSSupportsLiveActivities"] == nil)
+        #expect(appStore["NSSupportsLiveActivitiesFrequentUpdates"] == nil)
     }
 }

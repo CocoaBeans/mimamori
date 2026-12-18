@@ -263,12 +263,14 @@ struct HelpTopic: Identifiable {
             ## On the Lock Screen
             With **Stay connected in the background** on, the iPhone shows your agents as a Live Activity: on the Lock Screen, in the Dynamic Island and on an Apple Watch, with how many need you and are working, and a few agents with their timers: on top whoever needs you, else the one whose state changed last, such as one that just started or finished a turn. It starts while Mimamori is open on the iPhone, and says so if the iPhone loses touch with your Mac. **Show agents on the Lock Screen** in the iPhone's settings turns it off. Like staying connected, it's in builds made from source.
 
+            iOS doesn't let Mimamori update the Live Activity itself while it's in the background, so your Mac can do it by push, through Apple's push service: in **Settings › iPhone**, choose **Add Push Key…** and pick a push key's `.p8` file from your Apple Developer account (Keys, with Apple Push Notifications service on), from the team that signs your iPhone app. The Mac then keeps the Live Activity current whenever Mimamori isn't open on the iPhone, away from home too, while the Mac is awake. What it shows passes through Apple's push service, not encrypted with the pairing's key. Without a key, the Live Activity is current only while Mimamori is open on the iPhone.
+
             To keep your agents in view on a stand beside your Mac, turn on **Keep the screen on** in the iPhone's settings: it doesn't dim or lock while Mimamori is open, by default only while it's charging.
 
             ## If it doesn't connect
             - The iPhone and the Mac need to be on the same network, or both on Tailscale, and the iPhone unplugged from the Mac's cable works best.
             - Guest and public Wi-Fi often block devices from reaching each other, and the iPhone says so when it can't find your Mac on Wi-Fi. Join the iPhone's Personal Hotspot from the Mac, or use Tailscale.
-            - **Background Log**, in the iPhone's settings, shows when the app connected, lost touch or stopped running in the background, and why if iOS said: the place to look when its Live Activity says it hasn't been updated lately.
+            - **Background Log**, in the iPhone's settings, shows when the app connected, lost touch or stopped running in the background, and why if iOS said: the place to look when its Live Activity says it hasn't been updated lately. If the Mac has a push key, **Settings › iPhone** says there when Apple's push service turns its pushes down.
             - Away from home over Tailscale, the iPhone needs to have connected to the Mac at home once since this version, to learn its address.
             - Both ask, the first time, to find devices on your local network. If you said no, turn Mimamori on in **Privacy & Security › Local Network**: System Settings on the Mac, Settings on the iPhone.
             """),
