@@ -38,7 +38,7 @@ the ones the update window and the release page show, are in [docs/releases](doc
   minutes after you left the app. Now your Mac updates it through Apple's push service whenever
   the app isn't open, away from home too: add a push key (a `.p8` file from your Apple Developer
   account) with **Add Push Key…** in **Settings › iPhone**. For iPhone apps you build yourself
-  ([#PR](https://github.com/CocoaBeans/mimamori/pull/PR)).
+  ([#136](https://github.com/CocoaBeans/mimamori/pull/136)).
 - **No more permission alerts for OMP calls its host allowed at once**: run by Orca with bypass
   permissions, OMP still asks Orca to approve each call, and Orca says yes within milliseconds,
   but Mimamori told you OMP needed permission anyway. The extension now waits a second and a half
