@@ -87,7 +87,7 @@ enum Uninstaller {
         }
         if plan.data {
             model.isUninstalling = true
-            // Stop serving paired phones, and delete their secrets from the Keychain.
+            // Stop serving paired phones, and delete their secrets and the push key from the Keychain.
             model.companion.removeAll()
             removeData()
             report.append(Persistence.isScratch

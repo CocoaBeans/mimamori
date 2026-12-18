@@ -4,7 +4,8 @@ import Foundation
 ///
 /// Mac to phone: a challenge, first thing; the agents, the same snapshot the desktop widgets draw;
 /// and what became of an answer. Phone to Mac: who it is, once connected, its proof of that, "send
-/// me a fresh snapshot", and Allow or Deny for a permission request. Each message carries the
+/// me a fresh snapshot", Allow or Deny for a permission request, and where to push its Live
+/// Activity. Each message carries the
 /// version of the format it was written in, so the two apps can be updated at different times: an
 /// older Mac ignores an answer or a proof it doesn't know, and an older phone a challenge or a
 /// request it can't answer.
@@ -33,6 +34,45 @@ public struct CompanionMessage: Codable, Sendable, Equatable {
     /// Where the phone can reach the Mac away from its network, once the phone has proved its
     /// pairing; Mac to phone. Nil from a Mac before it, or with no tailnet address.
     public var reach: CompanionReach?
+
+    /// The phone's Live Activity, for the Mac to update by push while the app can't: iOS takes no
+    /// updates from an app in the background, even one kept running. Sent when its token or the
+    /// app's place changes, and on each connection. Phone to Mac.
+    public var liveActivity: LiveActivity?
+    /// True from a Mac that updates the phone's Live Activity by push while the app isn't in
+    /// front, as it has a push key. Mac to phone; nil from a Mac before it.
+    public var pushesLiveActivity: Bool?
+
+    /// Where the Mac sends a Live Activity's pushes, and whether to.
+    public struct LiveActivity: Codable, Sendable, Hashable {
+        /// The token ActivityKit gave the Live Activity; nil once it has gone.
+        public var token: Data?
+        /// The app's bundle id, which the push topic starts with.
+        public var bundleID: String
+        /// "development" or "production": the push service the token belongs to.
+        public var environment: String
+        /// The team the app is signed by; the Mac's push key must be one of its keys.
+        public var teamID: String?
+        /// When the Live Activity started: iOS ends it 8 hours on.
+        public var startedAt: Date?
+        /// The app is in front, where it updates the Live Activity itself.
+        public var inFront: Bool
+
+        public init(token: Data?, bundleID: String, environment: String, teamID: String?, startedAt: Date?,
+                    inFront: Bool) {
+            self.token = token
+            self.bundleID = bundleID
+            self.environment = environment
+            self.teamID = teamID
+            self.startedAt = startedAt
+            self.inFront = inFront
+        }
+
+        /// The token as the push service's URL names it.
+        public var tokenHex: String? {
+            token.map { $0.map { String(format: "%02x", $0) }.joined() }
+        }
+    }
 
     /// Base64 in the JSON, as `Data` is by default.
     public struct Challenge: Codable, Sendable, Equatable {
@@ -117,7 +157,8 @@ public struct CompanionMessage: Codable, Sendable, Equatable {
 
     public init(snapshot: AgentWidgetSnapshot? = nil, wantsSnapshot: Bool? = nil, hello: Hello? = nil,
                 answer: Answer? = nil, answerResult: AnswerResult? = nil, challenge: Challenge? = nil, proof: Proof? = nil,
-                watchActions: String? = nil, actions: AgentActions? = nil, reach: CompanionReach? = nil) {
+                watchActions: String? = nil, actions: AgentActions? = nil, reach: CompanionReach? = nil,
+                liveActivity: LiveActivity? = nil, pushesLiveActivity: Bool? = nil) {
         self.version = Self.currentVersion
         self.snapshot = snapshot
         self.wantsSnapshot = wantsSnapshot
@@ -129,6 +170,8 @@ public struct CompanionMessage: Codable, Sendable, Equatable {
         self.watchActions = watchActions
         self.actions = actions
         self.reach = reach
+        self.liveActivity = liveActivity
+        self.pushesLiveActivity = pushesLiveActivity
     }
 
     /// The message as one line, ending in a newline. JSON escapes newlines inside strings, so

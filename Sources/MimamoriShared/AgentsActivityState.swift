@@ -39,7 +39,7 @@ public struct AgentsActivityState: Codable, Sendable, Hashable {
                   working: live.filter { $0.state == .working || $0.state == .running }.count,
                   total: live.count,
                   connected: connected)
-        fitBudget()
+        fit(budget: Self.byteBudget)
     }
 
     /// The agent the Dynamic Island and the top row show: one that needs you, else the one that
@@ -115,14 +115,15 @@ public struct AgentsActivityState: Codable, Sendable, Hashable {
         return trimmed.count > textLength ? String(trimmed.prefix(textLength - 1)) + "…" : trimmed
     }
 
-    /// Long paths and names can still go over: drop tasks and steps, then rows from the end.
-    private mutating func fitBudget() {
-        guard encodedSize > Self.byteBudget else { return }
+    /// Long paths and names can still go over `budget` bytes: drop tasks and steps, then rows from
+    /// the end.
+    public mutating func fit(budget: Int) {
+        guard encodedSize > budget else { return }
         for index in agents.indices {
             agents[index].task = nil
             agents[index].steps = []
         }
-        while encodedSize > Self.byteBudget, !agents.isEmpty {
+        while encodedSize > budget, !agents.isEmpty {
             agents.removeLast()
         }
     }

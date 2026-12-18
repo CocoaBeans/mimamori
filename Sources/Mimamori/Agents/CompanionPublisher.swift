@@ -33,6 +33,10 @@ final class CompanionPublisher {
     /// Where a phone can reach the Mac away from its network, told to each phone that proves its
     /// pairing; nil when the Mac has no tailnet address.
     var reach: (() -> CompanionReach?)?
+    /// A phone said where to push its Live Activity, with the pairing it proved it is.
+    var onLiveActivity: ((CompanionMessage.LiveActivity, _ pairingID: String) -> Void)?
+    /// Whether the Mac pushes phones' Live Activities, told to each phone that proves its pairing.
+    var pushesLiveActivity: (() -> Bool)?
 
     private var listener: NWListener?
     /// What the listener was last started with, to start it again on another port.
@@ -232,6 +236,10 @@ final class CompanionPublisher {
             }
             // Only a phone connected with a paired key gets this far; the pairing it proved it is,
             // not the one it claims, decides whether the answer counts.
+            // Only from a phone that proved its pairing, so no other can take its Live Activity's pushes.
+            if let liveActivity = message.liveActivity, let pairing = phones[id]?.identity.verifiedPairingID {
+                onLiveActivity?(liveActivity, pairing)
+            }
             if let answer = message.answer, let result = onAnswer?(answer, phones[id]?.identity.verifiedPairingID),
                let reply = try? CompanionMessage(answerResult: result).line() {
                 send(reply, to: connection)
@@ -269,6 +277,16 @@ final class CompanionPublisher {
            let line = try? CompanionMessage(reach: reach).line() {
             send(line, to: connection)
         }
+        if let connection = phones[id]?.connection, let pushes = pushesLiveActivity?(),
+           let line = try? CompanionMessage(pushesLiveActivity: pushes).line() {
+            send(line, to: connection)
+        }
+    }
+
+    /// Tells the phones that said hello whether the Mac pushes their Live Activities now.
+    func tellPushesLiveActivity(_ pushes: Bool) {
+        guard let line = try? CompanionMessage(pushesLiveActivity: pushes).line() else { return }
+        for phone in phones.values where phone.pairingID != nil { send(line, to: phone.connection) }
     }
 
     private func send(_ line: Data, to connection: NWConnection) {
