@@ -20,7 +20,8 @@ the ones the update window and the release page show, are in [docs/releases](doc
   waiting for you, to read. **Details** switches between full and compact cards, and a group's
   title folds it away. The page opens on Agents on a phone-sized screen and on the board on a
   wide one, and a switch at its top goes between them. The setting moves to **Settings ›
-  Browser**, as **Show agents in a browser**; a board you already set up keeps its link.
+  Browser**, as **Show agents in a browser**; a board you already set up keeps its link
+  ([#141](https://github.com/CocoaBeans/mimamori/pull/141)).
 
 ## [1.8.0] - 2026-12-17
 
