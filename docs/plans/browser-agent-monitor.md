@@ -1,6 +1,6 @@
 # Plan: the agents in a browser
 
-> **Proposed.** Builds on the status board (1.8.0). Steps 1–4, a read-only monitor, are about two
+> **Planned.** Builds on the status board (1.8.0). Steps 1–4, a read-only monitor, are about two
 > days of work; answering from a browser, steps 5–6, about as much again, most of it security.
 
 ## Goal
@@ -101,7 +101,7 @@ nothing to trust or install beyond Tailscale itself:
 Without Tailscale, the board and the Agents view work as before, read-only, and answers stay on the
 Mac and the iPhone.
 
-**Pairing a browser.** In Settings › Status Board, *Pair a browser…* names it ("Kitchen iPad") and
+**Pairing a browser.** In Settings › Browser, *Pair a browser…* names it ("Kitchen iPad") and
 shows a QR code for the HTTPS link with a secret in its fragment: `…/b/<key>/#pair=<id>.<secret>`.
 Browsers never send a link's fragment, so the secret doesn't travel. The page imports it as a key
 it can't read back (Web Crypto, not extractable, kept in IndexedDB) and clears the address bar.
@@ -137,8 +137,9 @@ merge rebases), and so can 3–4 and 5.
    a page is open. Core tests on the JSON's shape and the routes; the app's wiring.
 3. **The Agents view.** The view switch, the Details switch, folding groups, and the cards ported
    from `AgentCardView`: clocks, steps, files with their bars, changes, other agents, subagents,
-   commands, questions, and a waiting request with its countdown, read-only. Light and dark, Safari 15, and every button with
-   a label and a title for its tooltip. README, Help, CHANGELOG.
+   commands, questions, and a waiting request with its countdown, read-only. Light and dark,
+   Safari 15, and every button with a label and a title for its tooltip. The rename to Browser in
+   Settings, Help and the README. CHANGELOG.
 4. **The list of actions.** Ported from `AgentActionsView`, opened by a tap on a card. Back returns
    to the list where it was.
 5. **Answering, in Core.** Request bodies in `StatusBoardRequestReader`; the `challenge` and
@@ -155,17 +156,17 @@ Testing, as for the board:
 - for step 6, a tailnet with HTTPS turned on;
 - the energy cost of building cards while a page is open, measured A/B on a scratch copy.
 
-## To decide
+## Decided
 
-- **Default view.** Agents on narrow screens and Board on wide ones (proposed), or Board until
-  switched?
-- **Cards over plain HTTP.** Follow "Show tasks and steps in widgets" (proposed), or a switch of the
-  board's own?
-- **Answering over plain HTTP.** Not at all (proposed), or offered with a warning? It would work for
-  everyone on the Wi-Fi, but anyone able to tamper with the network's traffic could take a
-  browser's secret.
-- **Name.** Keep "Status Board" for the Settings tab and Help topic, or rename it now that it's more
-  than a board?
+The maintainer settled these on 2026-12-19:
+- **Default view.** Agents on narrow screens and Board on wide ones, until the person picks one.
+- **Cards over plain HTTP** follow "Show tasks and steps in widgets": one switch for the widgets,
+  the iPhone and the browser.
+- **No answering over plain HTTP.** There the page stays read-only. Answers come only over
+  Tailscale's HTTPS, or from a browser on the Mac itself.
+- **Name.** The Settings tab becomes **Browser**, beside **iPhone**, and the Help topic *Agents in a
+  browser*. Inside the page, the wall view keeps the name Board. Stored settings keep their
+  `statusBoard…` names, so nothing needs migrating.
 
 ## Later
 
