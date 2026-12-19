@@ -15,6 +15,7 @@
   --ready: #30d158;
   --running: #40c8e0;
   --ended: #8e8e93;
+  --tasks: #40c8e0;
 
   --red: #ff453a; --orange: #ff9f0a; --yellow: #ffd60a; --green: #30d158; --mint: #66d4cf;
   --teal: #40c8e0; --cyan: #64d2ff; --blue: #0a84ff; --indigo: #5e5ce6; --purple: #bf5af2;
@@ -38,6 +39,7 @@
     --working: #007aff;
     --ready: #28a745;
     --running: #1f9fb8;
+    --tasks: #1f9fb8;
   }
 }
 
@@ -321,6 +323,8 @@ body.attention .glow {
   box-shadow: inset 0 0 0 4px var(--needs), inset 0 0 60px rgba(255, 159, 10, 0.35);
   animation: beckon-screen 2.4s ease-in-out infinite;
 }
+/* The Agents view is for a screen in your hand, as the iPhone's is: its cards say who needs you. */
+body.view-agents .glow { display: none; }
 
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
 @keyframes beckon { 0%, 100% { box-shadow: 0 0 0 1px var(--needs), 0 0 24px rgba(255, 159, 10, 0.25); }
@@ -331,8 +335,270 @@ body.attention .glow {
   .card.needsYou, .state .dot, .step.live .mark, body.attention .glow { animation: none !important; }
 }
 
+/* Switching views: the board, or the Agents view, with its Details switch */
+
+.controls { display: flex; align-items: center; gap: 8px; flex: none; }
+.controls button {
+  border: 0;
+  margin: 0;
+  font: 600 14px/1 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  color: var(--text-2);
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.switch { display: inline-flex; padding: 2px; border-radius: 999px; background: var(--chip); }
+.switch button { padding: 7px 14px; border-radius: 999px; }
+.switch button[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); }
+.controls .details { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--card-edge); }
+.controls .details[aria-pressed="true"] { background: var(--chip); color: var(--text); }
+
+/* The Agents view: the iPhone's groups and cards, in one column */
+
+/* Each card and group takes its colour from its tint, as rgb for the see-through fills. */
+.t-needsYou { --t: var(--needs); --t-rgb: 255, 159, 10; }
+.t-working { --t: var(--working); --t-rgb: 10, 132, 255; }
+.t-waitingOnTasks { --t: var(--tasks); --t-rgb: 64, 200, 224; }
+.t-ready { --t: var(--ready); --t-rgb: 48, 209, 88; }
+.t-running { --t: var(--running); --t-rgb: 64, 200, 224; }
+.t-ended { --t: var(--ended); --t-rgb: 142, 142, 147; }
+
+.list { display: flex; flex-direction: column; gap: 8px; max-width: 760px; margin: 0 auto; }
+.list.dim .acard { opacity: 0.55; }
+.empty { margin-top: 12vh; text-align: center; color: var(--text-2); font-size: 17px; }
+
+.group { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(var(--t-rgb), 0.13);
+  color: var(--t);
+  font: 600 15px/1.2 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.chevron::before { content: "\203A"; display: inline-block; width: 10px; font-weight: 700; transform: rotate(90deg); }
+.group-head[aria-expanded="false"] .chevron::before { transform: none; }
+.group-count {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(var(--t-rgb), 0.2);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.group-badges { display: inline-flex; gap: 3px; margin-left: auto; }
+
+.acard {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: linear-gradient(rgba(var(--t-rgb), 0.08), rgba(var(--t-rgb), 0.08)), var(--card);
+  border: 1px solid rgba(var(--t-rgb), 0.22);
+}
+.acard.detailed { padding: 10px 12px; }
+.a-summary { display: flex; align-items: flex-start; gap: 10px; }
+.a-body { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.acard.detailed .a-body { gap: 5px; }
+
+.badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(var(--t-rgb), 0.18);
+  color: var(--t);
+  font-size: 13px;
+  font-weight: 700;
+}
+.badge.small { width: 18px; height: 18px; font-size: 9px; }
+.badge .mark {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--needs);
+  color: #1a1000;
+  font-size: 9px;
+  line-height: 13px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.badge.small .mark { width: 8px; height: 8px; font-size: 0; }
+
+.a-head { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.a-repo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.a-repo span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.repo-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; }
+.a-steps { flex: none; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.a-timer {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(var(--t-rgb), 0.16);
+  color: var(--t);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.a-worktree { display: flex; gap: 4px; min-width: 0; font-size: 14px; color: var(--text-2); }
+.a-worktree span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.a-worktree b { font-size: 11px; }
+.a-status { font-size: 14px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.a-status.needs { color: var(--needs); }
+.a-collision { font-size: 12px; color: var(--needs); }
+.a-task { font-size: 14px; color: var(--text-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.a-task::before { content: "\201C"; }
+.a-task::after { content: "\201D"; }
+
+/* The turn's steps along its time */
+.a-strip { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.strip { position: relative; flex: 1; height: 6px; border-radius: 3px; background: var(--chip); overflow: hidden; }
+.strip i { position: absolute; top: 0; bottom: 0; border-radius: 2px; }
+.strip i.running { opacity: 0.6; }
+.strip i.failed { background: var(--red); }
+.strip i.waiting { background: var(--orange); }
+.a-quiet { flex: none; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+/* Kinds of step, coloured as the iPhone colours their symbols */
+.kind { flex: none; align-self: center; width: 8px; height: 8px; border-radius: 2px; }
+.c-edit { background: var(--blue); }
+.c-command { background: var(--green); }
+.c-read, .c-search, .c-other { background: var(--text-3); }
+.c-web { background: var(--teal); }
+.c-subagent { background: var(--purple); }
+.c-question { background: var(--orange); }
+.kind.done { border: 1.5px solid var(--text-3); border-radius: 50%; }
+.kind.failed { background: var(--red); border-radius: 50%; }
+.kind.s-needsYou { background: var(--needs); border-radius: 50%; }
+.kind.s-working { background: var(--working); border-radius: 50%; }
+.kind.s-ready { background: var(--ready); border-radius: 50%; }
+.kind.s-running { background: var(--running); border-radius: 50%; }
+.kind.s-ended { background: var(--ended); border-radius: 50%; }
+.c-subagent-text { color: var(--purple); }
+.c-command-text { color: var(--green); }
+.failed-text { color: var(--red); }
+
+.steplines { display: flex; flex-direction: column; gap: 2px; font-family: var(--mono); font-size: 12px; }
+.stepline { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.stepline .tool { flex: none; font-weight: 600; }
+.stepline .target { flex: 1; min-width: 0; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stepline .when { flex: none; margin-left: auto; color: var(--text-3); }
+.stepline .when.running { color: var(--working); }
+.stepline .when.waiting { color: var(--needs); }
+.stepline .when.failed { color: var(--red); }
+
+.files { display: flex; flex-wrap: wrap; gap: 5px; }
+.file {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--chip);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.file span { overflow: hidden; text-overflow: ellipsis; }
+.file.flagged { background: rgba(255, 159, 10, 0.18); color: var(--needs); }
+.files .more { padding: 2px 0; font-size: 12px; color: var(--text-2); }
+
+.diffbar { display: inline-flex; gap: 1.5px; flex: none; }
+.diffbar i { width: 6px; height: 6px; border-radius: 1.5px; background: var(--card-edge); }
+.diffbar i.added { background: var(--green); }
+.diffbar i.removed { background: var(--red); }
+.file .diffbar i { width: 5px; height: 5px; }
+
+.a-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding-top: 2px;
+  font-size: 12px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.a-footer .changes { margin-left: auto; }
+.a-footer.compact .activity { display: flex; gap: 8px; flex: 1 1 auto; min-width: 0; }
+.a-last { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Short of room, the changes go under the clocks rather than past the card's edge. */
+.a-status-right {
+  display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 8px;
+  margin-left: auto; flex: 0 1 auto; min-width: 0; max-width: 100%;
+}
+.a-status-right .changes { margin-left: 0; }
+.clocks { white-space: nowrap; }
+.changes { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.changes .flagged { color: var(--needs); }
+
+/* Subagents, commands in the background, and other agents in the worktree */
+.a-section { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; font-size: 12px; }
+.a-section-title { font-weight: 600; color: var(--text-2); }
+.a-item.done { opacity: 0.6; }
+.a-item-line { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.a-item-title { flex: none; max-width: 60%; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.a-item-note { flex: 1; min-width: 0; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.a-item-note.needs { color: var(--needs); }
+.a-item-dot { color: var(--text-3); }
+.a-item-count { flex: none; margin-left: auto; color: var(--text-3); }
+.a-item-time { flex: none; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.a-item-sub, .a-item-mono { padding-left: 14px; font-size: 11px; color: var(--text-2); }
+.a-item-mono { font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* A request waiting for an answer, or questions to read */
+.request { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 2px 38px; }
+.request-title { font-size: 14px; font-weight: 600; color: var(--needs); }
+.request-detail {
+  max-height: 11em;
+  margin: 0;
+  padding: 5px 8px;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--chip);
+  font: 12px/1.4 var(--mono);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.request-countdown { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.request-countdown.allowing { color: var(--needs); }
+.questions { display: flex; flex-direction: column; gap: 8px; }
+.question { display: flex; flex-direction: column; gap: 3px; }
+.q-header { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.q-text { font-size: 14px; font-weight: 500; }
+.q-option { display: flex; align-items: baseline; gap: 6px; font-size: 14px; }
+.q-mark { color: var(--text-3); }
+.q-note { font-size: 12px; color: var(--text-2); }
+.q-where { font-size: 12px; color: var(--text-2); }
+
 @media (max-width: 560px) {
   .top { flex-wrap: wrap; }
   .summary { order: 3; flex-basis: 100%; }
   .agents { grid-template-columns: 1fr; }
+  .brand span { display: none; }
+  .controls { margin-left: auto; }
+  body.view-agents .clock { display: none; }
 }

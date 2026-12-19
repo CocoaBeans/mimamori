@@ -14,8 +14,28 @@
   var $ = function (id) { return document.getElementById(id); };
   var ui = {
     summary: $('summary'), banner: $('banner'), agents: $('agents'), quiet: $('quiet'),
-    time: $('time'), date: $('date'), quietTime: $('quiet-time')
+    time: $('time'), date: $('date'), quietTime: $('quiet-time'),
+    list: $('list'), empty: $('empty'), showBoard: $('show-board'), showAgents: $('show-agents'), details: $('details')
   };
+
+  // What this browser chose, kept between visits: a private window may keep nothing.
+  function stored(name, fallback) {
+    try {
+      var value = window.localStorage.getItem('mimamori.' + name);
+      return value == null ? fallback : JSON.parse(value);
+    } catch (e) { return fallback; }
+  }
+  function store(name, value) {
+    try { window.localStorage.setItem('mimamori.' + name, JSON.stringify(value)); } catch (e) {}
+  }
+
+  // The board, or the Agents view: until one is chosen, the agents on a phone, the board on a tablet.
+  var view = stored('view', null);
+  if (view !== 'board' && view !== 'agents') view = core.defaultView(window.innerWidth);
+  // The Agents view's cards, detailed or one line each, and the numbers of the groups folded away.
+  var detailed = stored('details', true) !== false;
+  var folded = stored('folded', []);
+  if (!Array.isArray(folded)) folded = [];
 
   // The Mac's clock minus the iPad's, so elapsed times don't drift with a wrong iPad clock.
   var clockOffset = 0;
@@ -126,7 +146,7 @@
     var data = latest;
     var agents = (data && data.agents) || [];
     var why = core.doubt(data, failures);
-    var key = JSON.stringify([agents, why]);
+    var key = JSON.stringify([agents, why, view, detailed, folded]);
     if (key === drawnKey) return;
     drawnKey = key;
 
@@ -140,11 +160,33 @@
       if (counts[state]) ui.summary.appendChild(summaryChip(state, counts[state]));
     });
 
+    var board = view === 'board';
+    document.body.classList.toggle('view-agents', !board);
+    ui.showBoard.setAttribute('aria-pressed', board ? 'true' : 'false');
+    ui.showAgents.setAttribute('aria-pressed', board ? 'false' : 'true');
+    ui.details.hidden = board;
+    ui.details.setAttribute('aria-pressed', detailed ? 'true' : 'false');
+    ui.details.title = detailed
+      ? 'Showing each agent\u2019s task, steps, files, subagents and commands. Press for one line per agent.'
+      : 'Show each agent\u2019s task, steps, files, subagents and commands';
+
+    // A redraw replaces the group titles: keep the keyboard on the one it was on.
+    var focused = document.activeElement && document.activeElement.getAttribute('data-group');
     ui.agents.textContent = '';
-    agents.forEach(function (a) { ui.agents.appendChild(card(a)); });
-    ui.agents.className = 'agents' + (agents.length === 1 ? ' one' : '') + (why ? ' dim' : '');
-    ui.agents.hidden = !agents.length;
-    ui.quiet.hidden = agents.length > 0 || !data;
+    ui.list.textContent = '';
+    if (board) {
+      agents.forEach(function (a) { ui.agents.appendChild(card(a)); });
+      ui.agents.className = 'agents' + (agents.length === 1 ? ' one' : '') + (why ? ' dim' : '');
+    } else {
+      window.MimamoriCards.draw(ui.list, agents, { detailed: detailed, folded: folded, now: macNow(), onToggle: fold });
+      ui.list.className = 'list' + (why ? ' dim' : '');
+      var again = focused && ui.list.querySelector('[data-group="' + focused + '"]');
+      if (again) again.focus({ preventScroll: true });
+    }
+    ui.agents.hidden = !board || !agents.length;
+    ui.quiet.hidden = !board || agents.length > 0 || !data;
+    ui.list.hidden = board || !agents.length;
+    ui.empty.hidden = board || agents.length > 0 || !data;
 
     var needed = counts.needsYou || 0;
     document.body.classList.toggle('attention', needed > 0 && !why);
@@ -165,7 +207,33 @@
       var since = parseFloat(spans[i].getAttribute('data-since'));
       spans[i].textContent = isNaN(since) ? '' : core.duration(now - since);
     }
+    if (view === 'agents') window.MimamoriCards.tick(now);
   }
+
+  function show(next) {
+    if (view === next) return;
+    view = next;
+    store('view', view);
+    draw();
+    window.scrollTo(0, 0);
+  }
+
+  // Folds the group numbered `n` away, or shows it again.
+  function fold(n) {
+    var at = folded.indexOf(n);
+    if (at >= 0) folded.splice(at, 1);
+    else folded.push(n);
+    store('folded', folded);
+    draw();
+  }
+
+  ui.showBoard.addEventListener('click', function () { show('board'); });
+  ui.showAgents.addEventListener('click', function () { show('agents'); });
+  ui.details.addEventListener('click', function () {
+    detailed = !detailed;
+    store('details', detailed);
+    draw();
+  });
 
   var timer = null;
   var inFlight = false;
@@ -237,7 +305,7 @@
   });
 
   setInterval(tick, 1000);
-  tick();
+  draw();
   keepAwake();
   listen();
 })();

@@ -73,9 +73,264 @@ var MimamoriBoard = (function () {
     return null;
   }
 
+  // ---- The Agents view: the iPhone's screen, worked out as AgentCardView.swift does ----
+
+  // A narrower window than this opens on the Agents view, a wider one on the board.
+  var NARROW = 700;
+  // A working agent this long without a tool call is probably stuck, or thinking hard.
+  var QUIET_AFTER = 3 * 60;
+
+  // The Agents window's groups, in its order. `n` is the number the iPhone folds each by.
+  var GROUPS = [
+    { id: 'needsYou', n: 0, title: 'Needs you' },
+    { id: 'working', n: 1, title: 'Working' },
+    { id: 'waitingOnTasks', n: 4, title: 'Waiting on tasks' },
+    { id: 'ready', n: 2, title: 'Ready' },
+    { id: 'ended', n: 3, title: 'Ended' }
+  ];
+
+  var VERBS = { needsYou: 'Waiting', working: 'Working', ready: 'Ready', running: 'Running', ended: 'Ended' };
+
+  // Tool names by kind of step, across agents (AgentToolCategory).
+  var TOOLS = {
+    edit: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Delete', 'write_file', 'patch', 'apply_patch', 'edit_file',
+           'delete_file', 'replace'],
+    command: ['Bash', 'BashOutput', 'KillShell', 'Shell', 'terminal', 'execute_code', 'process', 'run_shell_command'],
+    read: ['Read', 'NotebookRead', 'read_file', 'view_file', 'read_many_files'],
+    search: ['Grep', 'Glob', 'LS', 'search_files', 'list_files', 'find_files', 'glob', 'search_file_content', 'list_directory'],
+    web: ['WebFetch', 'WebSearch', 'web_search', 'web_extract', 'web_fetch', 'google_web_search'],
+    subagent: ['Task', 'Agent', 'delegate_task'],
+    question: ['AskUserQuestion', 'clarify']
+  };
+  var KINDS = [['edit', 'edit', 'edits'], ['command', 'command', 'commands'], ['read', 'read', 'reads'],
+               ['search', 'search', 'searches'], ['web', 'web lookup', 'web lookups'], ['subagent', 'subagent', 'subagents'],
+               ['question', 'question', 'questions'], ['other', 'other step', 'other steps']];
+
+  function defaultView(width) {
+    return width < NARROW ? 'agents' : 'board';
+  }
+
+  // The agent's group: Waiting on tasks while it waits on what it started, otherwise its state's.
+  function groupOf(agent) {
+    if (!agent.collision && agent.card && agent.card.waitsOnBackground) return 'waitingOnTasks';
+    if (agent.state === 'needsYou' || agent.state === 'ready' || agent.state === 'ended') return agent.state;
+    return 'working';
+  }
+
+  // The agents in their groups, keeping the Mac's order, empty groups left out.
+  function groups(agents) {
+    return GROUPS.map(function (group) {
+      return { group: group, agents: agents.filter(function (a) { return groupOf(a) === group.id; }) };
+    }).filter(function (entry) { return entry.agents.length > 0; });
+  }
+
+  function toolCategory(name) {
+    for (var i = 0; i < KINDS.length - 1; i++) {
+      if (TOOLS[KINDS[i][0]].indexOf(name) >= 0) return KINDS[i][0];
+    }
+    return name && name.indexOf('browser') === 0 ? 'web' : 'other';
+  }
+
+  // "4 edits, 2 commands, 1 read": counts of steps by kind, edits first.
+  function describeCounts(counts) {
+    return KINDS.filter(function (kind) { return counts[kind[0]] > 0; }).map(function (kind) {
+      return counts[kind[0]] === 1 ? '1 ' + kind[1] : counts[kind[0]] + ' ' + kind[2];
+    }).join(', ');
+  }
+
+  // "42s", "12m", "5h 12m", "2d 3h": a span of time, as the iPhone's cards say it.
+  function span(seconds) {
+    var s = Math.max(0, Math.floor(seconds));
+    if (s < 60) return s + 's';
+    if (s < 3600) return Math.floor(s / 60) + 'm';
+    if (s < 86400) {
+      var m = Math.floor((s % 3600) / 60);
+      return Math.floor(s / 3600) + 'h' + (m ? ' ' + m + 'm' : '');
+    }
+    var h = Math.floor((s % 86400) / 3600);
+    return Math.floor(s / 86400) + 'd' + (h ? ' ' + h + 'h' : '');
+  }
+
+  // "just now", "4m ago": in minutes, since the cards tick every second only for their timers.
+  function relative(time, now) {
+    var s = Math.max(0, now - time);
+    if (s < 60) return 'just now';
+    if (s < 3600) return Math.floor(s / 60) + 'm ago';
+    if (s < 86400) return Math.floor(s / 3600) + 'h ago';
+    return Math.floor(s / 86400) + 'd ago';
+  }
+
+  // "2:03", "1:02:03": a stopwatch, as the state's timer counts.
+  function timer(seconds) {
+    var s = Math.max(0, Math.floor(seconds));
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), rest = s % 60;
+    var tail = (rest < 10 ? '0' : '') + rest;
+    return h ? h + ':' + (m < 10 ? '0' : '') + m + ':' + tail : m + ':' + tail;
+  }
+
+  // ["turn 4m", "session 1h 12m"]: how long the turn under way, or the last one, and the session
+  // have run.
+  function clockParts(agent, now) {
+    var card = agent.card;
+    if (!card || !card.reportsSteps) return [];
+    var parts = [];
+    if (card.turnStartedAt != null) {
+      if (card.turnUnderway) parts.push('turn ' + span(now - card.turnStartedAt));
+      else if (card.turnEndedAt != null && card.turnEndedAt >= card.turnStartedAt) {
+        parts.push('last turn ' + span(card.turnEndedAt - card.turnStartedAt));
+      }
+    }
+    if (card.sessionStartedAt != null) {
+      parts.push('session ' + span((agent.state === 'ended' ? agent.since : now) - card.sessionStartedAt));
+    }
+    return parts;
+  }
+
+  // The turn's tool calls along its time, up to now while it runs (TurnTimeline), or null when
+  // there's nothing to draw. Marks' start and length are shares of the turn, 0 to 1.
+  function timeline(agent, now) {
+    var card = agent.card;
+    if (!card || !card.reportsSteps) return null;
+    var calls = card.calls || [];
+    // With no turn start known, the strip starts at the first step it has.
+    var shown = card.turnStartedAt != null ? card.turnUnderway || calls.length > 0 : calls.length > 0;
+    if (!shown) return null;
+    var end = card.turnUnderway ? now : agent.since;
+    var total = card.turnUnderway ? card.callsThisTurn : null;
+    var missed = Math.max(0, (total != null ? total : calls.length) - calls.length);
+    var first = calls.length ? calls[0].startedAt : null;
+    // With calls missing, the record starts at the first one it kept.
+    var start = missed > 0 ? first : card.turnStartedAt != null ? card.turnStartedAt : first;
+    if (start == null) start = end;
+    var length = Math.max(end - start, 1);
+    function share(time) { return Math.min(1, Math.max(0, (time - start) / length)); }
+    var counts = {};
+    var open = false;
+    var last = null;
+    var marks = calls.map(function (call) {
+      var category = toolCategory(call.toolName);
+      counts[category] = (counts[category] || 0) + 1;
+      var running = call.finishedAt == null;
+      if (running) open = true;
+      else if (last == null || call.finishedAt > last) last = call.finishedAt;
+      var from = share(call.startedAt);
+      return {
+        category: category, start: from, length: Math.max(0, share(running ? end : call.finishedAt) - from),
+        running: running && call.id !== card.waitingCallID, waiting: running && call.id === card.waitingCallID,
+        failed: !!call.failed
+      };
+    });
+    return {
+      marks: marks, duration: length, missedCalls: missed, counts: counts,
+      quietFor: open ? null : Math.max(0, end - (last != null ? last : start))
+    };
+  }
+
+  // "12 steps over 4m: 6 edits, 3 commands, 3 reads. Quiet for 1m."
+  function timelineText(line) {
+    var steps = line.marks.length;
+    var text = line.missedCalls > 0
+      ? 'The last ' + steps + ' of ' + (steps + line.missedCalls) + ' steps, over ' + span(line.duration)
+      : (steps === 1 ? '1 step' : steps + ' steps') + ' over ' + span(line.duration);
+    var kinds = describeCounts(line.counts);
+    if (kinds) text += ': ' + kinds;
+    text += '.';
+    if (line.quietFor != null && line.quietFor >= 60) text += ' Quiet for ' + span(line.quietFor) + '.';
+    return text;
+  }
+
+  // "quiet 4m": how long a working agent has gone without a tool call, once that is a while.
+  function quietText(agent, line) {
+    if (agent.state !== 'working' || !line || line.quietFor == null || line.quietFor < QUIET_AFTER) return null;
+    return 'quiet ' + span(line.quietFor);
+  }
+
+  // Questions to read while you answer them in the agent's own dialog on the Mac.
+  function questionsToRead(agent) {
+    var questions = agent.card && agent.card.questions;
+    if (agent.state !== 'needsYou' || agent.permissionRequest || !questions || !questions.length) return null;
+    return questions;
+  }
+
+  // The status line. With details on, the step list names the running tool, so it need not.
+  function statusText(agent, detailed) {
+    var card = agent.card;
+    if (detailed && agent.state === 'working' && card && card.reportsSteps && card.calls && card.calls.length) return 'working';
+    var questions = questionsToRead(agent);
+    if (questions) return questions.length === 1 ? 'has a question for you' : 'has ' + questions.length + ' questions for you';
+    return agent.status;
+  }
+
+  // "4 steps", beside the timer while the agent works.
+  function stepsText(agent, detailed) {
+    var count = agent.card && agent.card.callsThisTurn;
+    if (!detailed || agent.state !== 'working' || !count) return null;
+    return count === 1 ? '1 step' : count + ' steps';
+  }
+
+  // "26 tool calls this turn", for a compact card.
+  function callsText(agent) {
+    var card = agent.card;
+    if (!card || !card.reportsSteps || !card.callsThisTurn) return null;
+    return card.callsThisTurn === 1 ? '1 tool call this turn' : card.callsThisTurn + ' tool calls this turn';
+  }
+
+  // The last tool call, for an agent between turns, when the status line doesn't name it.
+  function lastCallText(agent, now) {
+    var call = agent.card && agent.card.lastCall;
+    if (agent.state === 'working' || agent.state === 'needsYou' || !call) return null;
+    return 'last: ' + call.toolName + (call.summary ? ' ' + call.summary : '') + ', ' +
+      relative(call.finishedAt != null ? call.finishedAt : call.startedAt, now);
+  }
+
+  // "9 changed · 4 to review", for the worktree.
+  function changesText(changes) {
+    if (!changes.files) return 'clean';
+    return changes.toReview < changes.files
+      ? changes.files + ' changed \u00B7 ' + changes.toReview + ' to review'
+      : changes.files + ' changed';
+  }
+
+  // A diffstat bar's five blocks (DiffBlocks): as many lit as the change is large, on a log scale,
+  // green for the share added and red for the share removed.
+  function diffBlocks(additions, deletions) {
+    additions = Math.max(0, additions);
+    deletions = Math.max(0, deletions);
+    var total = additions + deletions;
+    if (!total) return { added: 0, removed: 0 };
+    var lit = Math.min(5, Math.max(1, Math.ceil(Math.log10(total + 1) / 3 * 5)));
+    var added = Math.round(lit * additions / total);
+    return { added: added, removed: lit - added };
+  }
+
+  function fileName(path) {
+    var parts = path.split('/');
+    return parts[parts.length - 1] || path;
+  }
+
+  // "12 s", "1 min 5 s": a countdown, as the iPhone's says it.
+  function countdown(seconds) {
+    if (seconds < 60) return seconds + ' s';
+    var minutes = Math.floor(seconds / 60), rest = seconds % 60;
+    return rest ? minutes + ' min ' + rest + ' s' : minutes + ' min';
+  }
+
+  // "Allowing in 12 s unless you answer": what Mimamori does by itself, and when.
+  function autoAnswerText(plan, now) {
+    var verb = plan.allow ? 'Allowing' : 'Denying';
+    var left = Math.max(0, Math.ceil(plan.at - now));
+    return left > 0 ? verb + ' in ' + countdown(left) + ' unless you answer' : verb + ' now\u2026';
+  }
+
   return {
-    ORDER: ORDER, LABELS: LABELS,
+    ORDER: ORDER, LABELS: LABELS, GROUPS: GROUPS, VERBS: VERBS,
     capitalized: capitalized, duration: duration, stateOf: stateOf, repoColor: repoColor, counts: counts,
-    summaryText: summaryText, othersText: othersText, title: title, doubt: doubt
+    summaryText: summaryText, othersText: othersText, title: title, doubt: doubt,
+    defaultView: defaultView, groupOf: groupOf, groups: groups, toolCategory: toolCategory,
+    describeCounts: describeCounts, span: span, relative: relative, timer: timer, clockParts: clockParts,
+    timeline: timeline, timelineText: timelineText, quietText: quietText, questionsToRead: questionsToRead,
+    statusText: statusText, stepsText: stepsText, callsText: callsText, lastCallText: lastCallText,
+    changesText: changesText, diffBlocks: diffBlocks, fileName: fileName, countdown: countdown,
+    autoAnswerText: autoAnswerText
   };
 })();

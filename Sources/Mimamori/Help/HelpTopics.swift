@@ -257,27 +257,31 @@ struct HelpTopic: Identifiable {
             """),
 
         HelpTopic(
-            id: .statusBoard, title: "Status board", symbol: "ipad.landscape",
-            summary: "Your agents on a web page, for an iPad on your desk, even one too old for the iPhone app.",
-            actions: [.settings(.statusBoard, "Status Board Settings…")],
+            id: .statusBoard, title: "Agents in a browser", symbol: "globe",
+            summary: "Your agents on a web page: the iPhone app's cards in any browser, or a board for an iPad on your desk.",
+            actions: [.settings(.statusBoard, "Browser Settings…")],
             markdown: """
-            ## Showing your agents on an iPad
-            1. In **Settings › Status Board**, turn on **Show agents on a status board**.
-            2. On the iPad, open the Camera and point it at the code in Settings, or type the link into Safari. The iPad needs to be on the same network as your Mac.
-            3. In Safari, choose **Share › Add to Home Screen**: the board then opens full screen, as an app.
+            ## Showing your agents in a browser
+            1. In **Settings › Browser**, turn on **Show agents in a browser**.
+            2. On a phone, a laptop or an iPad, point the camera at the code in Settings, or type the link into the browser. It needs to be on the same network as your Mac.
+            3. In Safari on an iPhone or iPad, choose **Share › Add to Home Screen**: the page then opens full screen, as an app.
 
-            The board shows your agents as the desktop widgets do: each one's repository and branch, what it's doing and for how long, its task and its latest steps. Whoever needs you comes first, and the edge of the screen glows orange so you notice from across the room. It changes as soon as your agents do. With nothing at work, it shows a large clock. It works in Safari on iPadOS 15 or later, so an iPad too old for the iPhone app can still keep your agents in view, and in any other browser on your network.
+            The page shows your agents two ways, and the switch at its top goes between them. It opens on **Agents** on a narrow screen and on **Board** on a wide one, then remembers your choice.
+            - **Agents** is the iPhone app's list: your agents in its groups, Needs you first, each on its card with its state's timer, its latest steps, the turn's steps along a strip, the files it touched, its subagents and background commands, and the questions it asks. **Details** switches between full cards and compact ones, and a group's title folds it away.
+            - **Board** shows your agents as the desktop widgets do: each one's repository and branch, what it's doing and for how long, its task and its latest steps. Whoever needs you comes first, and the edge of the screen glows orange so you notice from across the room. With nothing at work, it shows a large clock.
 
-            ## Keeping it on the desk
+            It changes as soon as your agents do. It works in Safari on iPadOS 15 or later, so an iPad too old for the iPhone app can still keep your agents in view, and in any other browser on your network.
+
+            ## Keeping an iPad on the desk
             - In the iPad's **Settings › Display & Brightness**, set **Auto-Lock** to **Never**, so the screen stays on.
             - For a board that stays put, turn on **Guided Access** in **Settings › Accessibility**, then triple-click the Home button (or the top button) on the board.
 
             ## Who can see
-            Only a browser given the board's link: the link holds a key, and without it Mimamori answers as if there were nothing there. The page travels unencrypted over your network, so use the board on a network you trust, such as your home Wi-Fi. **New Link…** makes a new key, and the old link stops working at once. Tasks and steps reach the board only when **Show tasks and steps in widgets** is on, in Settings › Agents, and so do the files, commands and subagents on each agent's card. While Mimamori answers permission requests, the one waiting for you always shows its command, as on the iPhone. The board only shows: it can't allow, deny or answer anything. Off, the default, Mimamori doesn't serve it at all.
+            Only a browser given the page's link: the link holds a key, and without it Mimamori answers as if there were nothing there. The page travels unencrypted over your network, so use it on a network you trust, such as your home Wi-Fi. **New Link…** makes a new key, and the old link stops working at once. Tasks and steps reach the page only when **Show tasks and steps in widgets** is on, in Settings › Agents, and so do the files, commands and subagents on each agent's card. While Mimamori answers permission requests, the one waiting for you always shows its command, as on the iPhone. The page only shows: it can't allow, deny or answer anything, so answer on the Mac or the iPhone. Off, the default, Mimamori doesn't serve it at all.
 
             ## If it doesn't open
-            - The iPad and the Mac need to be on the same network. Guest and public Wi-Fi often block devices from reaching each other.
-            - The link names your Mac by its local name (Settings › General › Sharing on the Mac), which stays the same when its address changes. If something else on your Mac used the board's port, Mimamori picked another, and the link in Settings shows it.
+            - The device and the Mac need to be on the same network. Guest and public Wi-Fi often block devices from reaching each other.
+            - The link names your Mac by its local name (Settings › General › Sharing on the Mac), which stays the same when its address changes. If something else on your Mac used the page's port, Mimamori picked another, and the link in Settings shows it.
             - The first time, macOS asks to let Mimamori find devices on your local network. If you said no, turn Mimamori on in **Privacy & Security › Local Network** in System Settings.
             """),
 
@@ -357,14 +361,14 @@ struct HelpTopic: Identifiable {
             ## Your iPhone
             With **Show agents on your iPhone** on (Settings › iPhone), Mimamori also listens on your local network, for the iPhones you paired and no others. What it sends them is encrypted with each one's own key. Off, the default, it doesn't listen at all.
 
-            ## A status board
-            With **Show agents on a status board** on (Settings › Status Board), Mimamori serves a page with your agents to browsers on your local network that have the board's link, which holds a key. The page isn't encrypted on its way. Off, the default, nothing is served.
+            ## Agents in a browser
+            With **Show agents in a browser** on (Settings › Browser), Mimamori serves a page with your agents to browsers on your local network that have its link, which holds a key. The page isn't encrypted on its way. Off, the default, nothing is served.
 
             ## Updates
             The one exception: Mimamori asks GitHub whether there's a new version when you choose **Mimamori › Check for Updates…**, or once a day if you agreed to automatic checks (Settings › General). Nothing about you or your Mac goes with it, and a new version is checked against Mimamori's signing key before it's installed.
 
             ## What it writes
-            - Its settings, the repositories you watch, your review marks and the activity feed, in `~/Library/Application Support/Mimamori/`. The status board's key is kept with the settings.
+            - Its settings, the repositories you watch, your review marks and the activity feed, in `~/Library/Application Support/Mimamori/`. The key in the browser page's link is kept with the settings.
             - For each paired iPhone, its key in your login Keychain.
             - Snapshots, inside each repository under `refs/monitor/`.
             - Your files only when you discard a hunk or a file, which is off until you turn it on: that one file, after a snapshot, and never the index.

@@ -367,9 +367,9 @@ struct StatusBoardPageTests {
         String(decoding: try #require(StatusBoardPage.data(for: file)), as: UTF8.self)
     }
 
-    /// The page's two scripts, as one text.
+    /// The page's scripts, as one text.
     private func scripts() throws -> String {
-        try text(.core) + "\n" + text(.script)
+        try [text(.core), text(.cards), text(.script)].joined(separator: "\n")
     }
 
     @Test func servesEveryFileButTheIcon() throws {
@@ -416,6 +416,54 @@ struct StatusBoardPageTests {
         let script = try scripts()
         for name in ["serverNow", "writtenAt", "mimamoriRunning", "agents", "repositoryColor", "worktree",
                      "state", "status", "since", "task", "steps", "others", "collision", "running", "target", "tool"] {
+            #expect(script.contains(".\(name)"), "The page doesn't read \(name)")
+        }
+    }
+
+    /// The Agents view reads these names on a card and a request, and the Mac sends each of them:
+    /// renaming one on either side breaks the view.
+    @Test func readsTheCardsNames() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let call = AgentToolCall(id: "1", toolName: "Edit", summary: "App.swift", filePath: nil, startedAt: now,
+                                 finishedAt: now, failed: true)
+        let question = AgentQuestion(question: "Which?", header: "Branch", multiSelect: true,
+                                     options: [.init(label: "main", description: "The default")])
+        let card = AgentWidgetSnapshot.Card(
+            reportsSteps: true, turnUnderway: true, turnStartedAt: now, turnEndedAt: now, sessionStartedAt: now,
+            calls: [call], callsThisTurn: 1, waitingCallID: "1", lastCall: call,
+            files: [.init(path: "App.swift", additions: 1, deletions: 2, flagged: true)],
+            changes: .init(files: 1, toReview: 1, flagged: 1, additions: 1, deletions: 2),
+            others: [.init(agent: "Codex", state: .working, status: "Reading", since: now)],
+            subagents: [.init(id: "s", title: "Explore", description: "Look around", steps: 2, startedAt: now,
+                              finishedAt: now, lastStep: "Read App.swift", worktree: "agent-1")],
+            commands: [.init(id: "c", description: "Tests", command: "swift test", startedAt: now, finishedAt: now,
+                             outcome: "completed (exit 0)")],
+            waitsOnBackground: true, questions: [question])
+        let request = AgentWidgetSnapshot.PermissionRequest(
+            id: "r", tool: "Bash", detail: "make", since: now, autoAnswer: .init(allow: true, at: now), questions: [question])
+        let agent = AgentWidgetSnapshot.Agent(worktreePath: "/repos/app", repository: "app", worktree: "main", agent: "Claude",
+                                              state: .needsYou, status: "Waiting", since: now, card: card,
+                                              permissionRequest: request)
+        let snapshot = AgentWidgetSnapshot(writtenAt: now, agents: [agent])
+        let data = try StatusBoardPayload(snapshot: snapshot, key: "k", now: now).encoded()
+        var sent = Set<String>()
+        func collect(_ value: Any) {
+            if let object = value as? [String: Any] {
+                sent.formUnion(object.keys)
+                object.values.forEach(collect)
+            } else if let array = value as? [Any] {
+                array.forEach(collect)
+            }
+        }
+        collect(try JSONSerialization.jsonObject(with: data))
+        let script = try scripts()
+        for name in ["card", "permissionRequest", "reportsSteps", "turnUnderway", "turnStartedAt", "turnEndedAt",
+                     "sessionStartedAt", "calls", "callsThisTurn", "waitingCallID", "lastCall", "files", "changes",
+                     "others", "subagents", "commands", "waitsOnBackground", "questions", "toolName", "summary",
+                     "startedAt", "finishedAt", "failed", "path", "additions", "deletions", "flagged", "toReview",
+                     "title", "description", "lastStep", "worktree", "command", "outcome", "tool", "detail",
+                     "autoAnswer", "allow", "at", "question", "header", "multiSelect", "options", "label"] {
+            #expect(sent.contains(name), "The Mac doesn't send \(name)")
             #expect(script.contains(".\(name)"), "The page doesn't read \(name)")
         }
     }

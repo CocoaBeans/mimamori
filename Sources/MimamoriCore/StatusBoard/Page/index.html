@@ -20,6 +20,13 @@
     <span>Mimamori</span>
   </div>
   <div class="summary" id="summary" aria-live="polite"></div>
+  <div class="controls">
+    <div class="switch" role="group" aria-label="View">
+      <button type="button" id="show-board" title="Show the board: every agent at a glance, for a screen across the room" aria-label="Board view">Board</button>
+      <button type="button" id="show-agents" title="Show the agents in groups, on cards like the iPhone app's" aria-label="Agents view">Agents</button>
+    </div>
+    <button type="button" class="details" id="details" title="Show each agent's task, steps, files, subagents and commands" aria-label="Details">Details</button>
+  </div>
   <div class="clock" aria-hidden="true">
     <span class="time" id="time"></span>
     <span class="date" id="date"></span>
@@ -27,11 +34,14 @@
 </header>
 <div class="banner" id="banner" role="status" hidden></div>
 <main class="agents" id="agents"></main>
+<main class="list" id="list" hidden></main>
+<p class="empty" id="empty" hidden>No agents at work.</p>
 <section class="quiet" id="quiet" hidden>
   <div class="quiet-time" id="quiet-time"></div>
   <div class="quiet-note">All quiet. No agents at work.</div>
 </section>
 <script src="board-core.js"></script>
+<script src="cards.js"></script>
 <script src="board.js"></script>
 </body>
 </html>

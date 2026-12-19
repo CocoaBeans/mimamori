@@ -17,7 +17,7 @@ struct SettingsView: View {
             Tab("Attention", systemImage: "exclamationmark.triangle", value: .attention) { AttentionSettingsView() }
             Tab("Agents", systemImage: "sparkles", value: .agents) { AgentSettingsView() }
             Tab("iPhone", systemImage: "iphone", value: .companion) { CompanionSettingsView() }
-            Tab("Status Board", systemImage: "ipad.landscape", value: .statusBoard) { StatusBoardSettingsView() }
+            Tab("Browser", systemImage: "globe", value: .statusBoard) { StatusBoardSettingsView() }
         }
         .frame(width: 560, height: 560)
     }

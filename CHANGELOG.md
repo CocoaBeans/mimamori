@@ -14,6 +14,13 @@ the ones the update window and the release page show, are in [docs/releases](doc
   iPhone's settings to feel a tap when an agent finishes a turn or two agents edit the same file,
   as their notifications buzz the iPhone when Mimamori isn't open. Off by default, so an iPhone on
   a stand doesn't buzz against the desk ([#137](https://github.com/CocoaBeans/mimamori/pull/137)).
+- **Your agents in any browser, as on the iPhone**: the status board's page gains an **Agents**
+  view, the iPhone app's list, with each agent's card: its latest steps, the turn's steps along a
+  strip, the files it touched, its subagents, background commands and questions, and the request
+  waiting for you, to read. **Details** switches between full and compact cards, and a group's
+  title folds it away. The page opens on Agents on a phone-sized screen and on the board on a
+  wide one, and a switch at its top goes between them. The setting moves to **Settings ›
+  Browser**, as **Show agents in a browser**; a board you already set up keeps its link.
 
 ## [1.8.0] - 2026-12-17
 

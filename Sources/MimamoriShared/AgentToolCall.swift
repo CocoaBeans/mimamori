@@ -28,7 +28,8 @@ public struct AgentToolCall: Identifiable, Sendable, Hashable, Codable {
     public var category: AgentToolCategory { AgentToolCategory(toolName: toolName) }
 }
 
-/// What kind of step a tool call is, across agents' differing tool names.
+/// What kind of step a tool call is, across agents' differing tool names. The status board's page
+/// keeps a copy in board-core.js: a name added here goes there too, and in StatusBoardScriptTests.
 public enum AgentToolCategory: String, Sendable, Hashable, CaseIterable {
     case edit, command, read, search, web, subagent, question, other
 
