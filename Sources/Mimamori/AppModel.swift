@@ -184,6 +184,8 @@ final class AppModel {
             }
         }
         companion.actionsFor = { [weak self] worktree in self?.companionActions(for: worktree) }
+        statusBoard.agentsWithCards = { [weak self] in self?.companionAgents() ?? [] }
+        statusBoard.actionsFor = { [weak self] worktree in self?.companionActions(for: worktree) }
         companion.cloudForEveryPhone = debugFlags.contains("companion:cloud")
         companion.setOn(companionWanted(settings))
         statusBoard.onPortChange = { [weak self] port in self?.statusBoardMoved(to: port) }
@@ -864,12 +866,14 @@ final class AppModel {
 
     // MARK: Desktop widgets
 
-    /// Hands the widgets the agents as the Agents window lists them.
+    /// Hands the widgets the agents as the Agents window lists them, and the iPhone and an open
+    /// status board the same with their cards, built once for both.
     func publishWidgets() {
         let agents = widgetAgents()
         widgets.update(agents)
-        statusBoard.update(agents)
-        if companion.isOn { companion.update(companionAgents()) }
+        let withCards = companion.isOn || statusBoard.hasPages ? companionAgents() : nil
+        statusBoard.update(statusBoard.hasPages ? withCards ?? agents : agents)
+        if companion.isOn, let withCards { companion.update(withCards) }
     }
 
     // MARK: Status board

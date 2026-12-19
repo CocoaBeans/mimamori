@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// A file of the status board's page, served from the app's resources.
@@ -28,6 +29,8 @@ public enum StatusBoardRoute: Sendable, Equatable {
     case agents
     /// The agents as server-sent events, sent again each time they change.
     case events
+    /// One agent's list of actions, as `StatusBoardActions`, by its id (`StatusBoardAgentID`).
+    case actions(id: String)
     /// `/b/<key>` without its slash: the page's relative links need it.
     case redirect(to: String)
     case notFound
@@ -64,6 +67,10 @@ public enum StatusBoardRoute: Sendable, Equatable {
         }
         guard segments.count > 3 else {
             self = .redirect(to: Self.path(forKey: key))
+            return
+        }
+        if segments.count == 5, segments[3] == "actions", StatusBoardAgentID.isValid(String(segments[4])) {
+            self = .actions(id: String(segments[4]))
             return
         }
         guard segments.count == 4 else {
@@ -112,5 +119,23 @@ public enum StatusBoardKey {
             difference |= a[index] ^ b[index]
         }
         return difference == 0
+    }
+}
+
+/// Names an agent to the page without its worktree path, which names the home folder: an HMAC of
+/// the path under the board's key. It stays the same while the link does, and a new link makes new
+/// ones.
+public enum StatusBoardAgentID {
+    /// 64 bits, in hex: enough that two worktrees never share one.
+    public static let length = 16
+
+    public static func make(for worktreePath: String, key: String) -> String {
+        let code = HMAC<SHA256>.authenticationCode(for: Data(worktreePath.utf8), using: SymmetricKey(data: Data(key.utf8)))
+        return code.prefix(length / 2).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Whether `id` could be one: the route turns anything else away before looking it up.
+    public static func isValid(_ id: String) -> Bool {
+        id.count == length && id.allSatisfy { ("0"..."9").contains($0) || ("a"..."f").contains($0) }
     }
 }

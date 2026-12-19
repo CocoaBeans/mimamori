@@ -8,8 +8,11 @@ import Network
 /// key in the board's link (`StatusBoardRoute`); the page itself is `StatusBoardPage`.
 ///
 /// A page that opens `events` gets the agents at once, then again as they change: at once when
-/// who needs you changes, otherwise at most once a second, and a heartbeat every 25 s so a
-/// dropped connection is noticed on both ends.
+/// who needs you changes or a request comes or goes, otherwise at most once a second, and a
+/// heartbeat every 25 s so a dropped connection is noticed on both ends.
+///
+/// While a page is open, the app hands it the agents with their cards, as the iPhone gets them
+/// (`hasPages`); with none open, the cheaper widgets' agents, which only decide when to send.
 @MainActor
 final class StatusBoardServer {
     private static let minimumInterval: TimeInterval = 1
@@ -17,11 +20,18 @@ final class StatusBoardServer {
     private static let requestTimeout: TimeInterval = 10
     /// Far more than the few browsers a board has; past it, new connections are turned away.
     private static let maxConnections = 32
+    /// A page without `EventSource` asks every 3 s; this long after its last ask, it's gone.
+    private static let pollingPageLifetime: TimeInterval = 10
 
     /// The listener's state, in a sentence for Settings; nil while all is well.
     var onProblem: ((String?) -> Void)?
     /// The port listened on, once listening: the one asked for, or another when it was taken.
     var onPort: ((UInt16) -> Void)?
+    /// The agents with their cards, asked for when a page opens while none was open, so that its
+    /// first event has them.
+    var agentsWithCards: (() -> [AgentWidgetSnapshot.Agent])?
+    /// An agent's list of actions, by worktree, for a page showing it.
+    var actionsFor: ((String) -> AgentActions?)?
 
     private var listener: NWListener?
     private var started: (key: String, port: UInt16)?
@@ -31,6 +41,8 @@ final class StatusBoardServer {
     private var sent: [AgentWidgetSnapshot.Agent]?
     private var needingYou: Set<String> = []
     private var lastSentAt = Date.distantPast
+    /// When a page without `EventSource` last asked for the agents.
+    private var lastPolledAt = Date.distantPast
     private var pending: Task<Void, Never>?
     private var heartbeat: Task<Void, Never>?
     private lazy var icon: Data? = Self.iconPNG()
@@ -108,7 +120,12 @@ final class StatusBoardServer {
 
     // MARK: Agents
 
-    /// The agents as they are now, the most pressing first.
+    /// A page is open: one listening to `events`, or one that asked for `agents.json` lately.
+    var hasPages: Bool {
+        clients.values.contains(where: \.streaming) || Date().timeIntervalSince(lastPolledAt) < Self.pollingPageLifetime
+    }
+
+    /// The agents as they are now, the most pressing first: with their cards while `hasPages`.
     func update(_ agents: [AgentWidgetSnapshot.Agent]) {
         latest = agents
         guard agents != sent else { return }
@@ -132,8 +149,10 @@ final class StatusBoardServer {
         sendToAll()
     }
 
+    /// What makes a change worth sending at once, as for the iPhone: an agent that needs you or
+    /// collides, and each request as it comes and goes, with its countdown.
     private static func waiting(_ agents: [AgentWidgetSnapshot.Agent]) -> Set<String> {
-        Set(agents.filter { $0.state == .needsYou || $0.collision != nil }.map(\.id))
+        CompanionMessage.urgentKeys(agents)
     }
 
     private func sendToAll() {
@@ -142,8 +161,16 @@ final class StatusBoardServer {
         sent = latest
         needingYou = Self.waiting(latest)
         lastSentAt = Date()
-        guard let payload = currentPayload() else { return }
+        guard clients.values.contains(where: \.streaming), let payload = currentPayload() else { return }
         sendToStreams(StatusBoardEventStream.event(payload))
+    }
+
+    /// A page is opening: if none was open, the agents so far lack their cards, so ask for them.
+    private func pageOpening() {
+        guard !hasPages, let agents = agentsWithCards?() else { return }
+        latest = agents
+        sent = agents
+        needingYou = Self.waiting(agents)
     }
 
     private func sendToStreams(_ data: Data) {
@@ -156,7 +183,7 @@ final class StatusBoardServer {
     private func currentPayload() -> Data? {
         let snapshot = AgentWidgetSnapshot(writtenAt: Date(), mimamoriRunning: running, agents: latest)
         do {
-            return try StatusBoardPayload(snapshot: snapshot).encoded()
+            return try StatusBoardPayload(snapshot: snapshot, key: started?.key ?? "").encoded()
         } catch {
             Log.statusBoard.error("Could not encode the status board's agents: \(error.localizedDescription, privacy: .public)")
             return nil
@@ -233,13 +260,23 @@ final class StatusBoardServer {
             }
             finish(StatusBoardResponse.content(content, type: file.contentType).data(includingBody: body), on: connection)
         case .agents:
+            pageOpening()
+            lastPolledAt = Date()
             let payload = currentPayload() ?? Data("{}".utf8)
             finish(StatusBoardResponse.content(payload, type: "application/json").data(includingBody: body), on: connection)
+        case .actions(let id):
+            guard let actions = actions(forAgent: id),
+                  let data = try? StatusBoardActions(actions, key: started?.key ?? "").encoded() else {
+                finish(StatusBoardResponse.plain(.notFound).data(includingBody: body), on: connection)
+                return
+            }
+            finish(StatusBoardResponse.content(data, type: "application/json").data(includingBody: body), on: connection)
         case .events:
             guard body else {
                 finish(StatusBoardEventStream.opening(), on: connection)
                 return
             }
+            pageOpening()
             clients[ObjectIdentifier(connection)]?.streaming = true
             var opening = StatusBoardEventStream.opening()
             if let payload = currentPayload() { opening.append(StatusBoardEventStream.event(payload)) }
@@ -251,6 +288,13 @@ final class StatusBoardServer {
         case .methodNotAllowed:
             finish(StatusBoardResponse.plain(.methodNotAllowed).data(includingBody: body), on: connection)
         }
+    }
+
+    /// The list of actions of the agent the page names by `id`, if it's still here.
+    private func actions(forAgent id: String) -> AgentActions? {
+        guard let key = started?.key,
+              let agent = latest.first(where: { StatusBoardAgentID.make(for: $0.worktreePath, key: key) == id }) else { return nil }
+        return actionsFor?(agent.worktreePath)
     }
 
     private func send(_ data: Data, to connection: NWConnection) {

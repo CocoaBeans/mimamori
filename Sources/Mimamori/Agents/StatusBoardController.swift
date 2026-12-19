@@ -16,6 +16,14 @@ final class StatusBoardController {
     /// The port changed from the one asked for, because that one was taken: it is kept, so the
     /// link stays the same at the next launch.
     @ObservationIgnored var onPortChange: ((Int) -> Void)?
+    /// The agents with their cards, as the iPhone gets them, for a page that opens while none was.
+    @ObservationIgnored var agentsWithCards: (() -> [AgentWidgetSnapshot.Agent])? {
+        didSet { server.agentsWithCards = agentsWithCards }
+    }
+    /// An agent's list of actions, by worktree, for a page showing it.
+    @ObservationIgnored var actionsFor: ((String) -> AgentActions?)? {
+        didSet { server.actionsFor = actionsFor }
+    }
 
     @ObservationIgnored private let server = StatusBoardServer()
     @ObservationIgnored private var started: (key: String, port: Int)?
@@ -42,7 +50,11 @@ final class StatusBoardController {
         server.start(key: key, port: UInt16(clamping: port))
     }
 
-    /// The agents as the widgets draw them, which follows "Show tasks and steps in widgets".
+    /// A page is open, so the agents should come with their cards.
+    var hasPages: Bool { isOn && server.hasPages }
+
+    /// The agents, which follow "Show tasks and steps in widgets": with their cards while
+    /// `hasPages`, as the widgets draw them otherwise.
     func update(_ agents: [AgentWidgetSnapshot.Agent]) {
         guard isOn else { return }
         server.update(agents)

@@ -273,7 +273,7 @@ struct HelpTopic: Identifiable {
             - For a board that stays put, turn on **Guided Access** in **Settings › Accessibility**, then triple-click the Home button (or the top button) on the board.
 
             ## Who can see
-            Only a browser given the board's link: the link holds a key, and without it Mimamori answers as if there were nothing there. The page travels unencrypted over your network, so use the board on a network you trust, such as your home Wi-Fi. **New Link…** makes a new key, and the old link stops working at once. Tasks and steps reach the board only when **Show tasks and steps in widgets** is on, in Settings › Agents. The board only shows: it can't allow, deny or answer anything. Off, the default, Mimamori doesn't serve it at all.
+            Only a browser given the board's link: the link holds a key, and without it Mimamori answers as if there were nothing there. The page travels unencrypted over your network, so use the board on a network you trust, such as your home Wi-Fi. **New Link…** makes a new key, and the old link stops working at once. Tasks and steps reach the board only when **Show tasks and steps in widgets** is on, in Settings › Agents, and so do the files, commands and subagents on each agent's card. While Mimamori answers permission requests, the one waiting for you always shows its command, as on the iPhone. The board only shows: it can't allow, deny or answer anything. Off, the default, Mimamori doesn't serve it at all.
 
             ## If it doesn't open
             - The iPad and the Mac need to be on the same network. Guest and public Wi-Fi often block devices from reaching each other.

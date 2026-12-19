@@ -93,6 +93,34 @@ struct StatusBoardRouteTests {
         #expect(route("/b/\(key)/agents.json", "HEAD") == .agents)
     }
 
+    @Test func servesAnAgentsActionsByItsID() {
+        let id = StatusBoardAgentID.make(for: "/Users/me/repos/web", key: key)
+        #expect(route("/b/\(key)/actions/\(id)") == .actions(id: id))
+        #expect(route("/b/\(key)/actions/\(id)", "HEAD") == .actions(id: id))
+        #expect(route("/b/\(key)/actions/\(id)", "POST") == .methodNotAllowed)
+        #expect(route("/b/AbCdEfGhIjKlMnOq/actions/\(id)") == .notFound)
+        // Only what an id looks like is looked up.
+        for bad in ["", "0123", id.uppercased(), id + "0", String(id.dropLast()) + "g", "../../../etc/passw"] {
+            #expect(route("/b/\(key)/actions/\(bad)") == .notFound, "actions/\(bad)")
+        }
+        #expect(route("/b/\(key)/actions") == .notFound)
+        #expect(route("/b/\(key)/actions/\(id)/more") == .notFound)
+        #expect(route("/b/\(key)/other/\(id)") == .notFound)
+    }
+
+    /// An agent's id names no folder, stays the same while the link does, and changes with it.
+    @Test func namesAgentsWithoutTheirPaths() {
+        let path = "/Users/me/repos/web"
+        let id = StatusBoardAgentID.make(for: path, key: key)
+        #expect(StatusBoardAgentID.isValid(id))
+        #expect(id.count == StatusBoardAgentID.length)
+        #expect(id == StatusBoardAgentID.make(for: path, key: key))
+        #expect(id != StatusBoardAgentID.make(for: path, key: "QrStUvWxYzAbCdEf"))
+        #expect(id != StatusBoardAgentID.make(for: path + "/other", key: key))
+        #expect(!id.contains("web"))
+        #expect(!StatusBoardAgentID.isValid("０１２３４５６７８９ａｂｃｄｅｆ"))
+    }
+
     @Test func addsTheSlashThePageNeeds() {
         #expect(route("/b/\(key)") == .redirect(to: "/b/\(key)/"))
         #expect(StatusBoardRoute.path(forKey: key) == "/b/\(key)/")
@@ -208,10 +236,12 @@ struct StatusBoardResponseTests {
 @Suite("Status board: payload")
 struct StatusBoardPayloadTests {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private let key = "AbCdEfGhIjKlMnOp"
 
     private var snapshot: AgentWidgetSnapshot {
         let steps = (1...6).map { AgentWidgetSnapshot.Step(tool: "Edit", target: "File\($0).swift", running: $0 == 1) }
-        let card = AgentWidgetSnapshot.Card(reportsSteps: true, turnUnderway: true)
+        let card = AgentWidgetSnapshot.Card(reportsSteps: true, turnUnderway: true,
+                                            files: [.init(path: "Sources/Plan.swift", additions: 4, deletions: 1)])
         let request = AgentWidgetSnapshot.PermissionRequest(id: "r1", tool: "Bash", detail: "rm -rf dist", since: now)
         return AgentWidgetSnapshot(writtenAt: now.addingTimeInterval(-5), agents: [
             .init(worktreePath: "/Users/me/repos/backend/plan", repository: "backend", repositoryColor: .orange,
@@ -225,7 +255,7 @@ struct StatusBoardPayloadTests {
     }
 
     @Test func keepsWhatThePageDrawsAndTheMacsClock() {
-        let payload = StatusBoardPayload(snapshot: snapshot, now: now)
+        let payload = StatusBoardPayload(snapshot: snapshot, key: key, now: now)
         #expect(payload.serverNow == now)
         #expect(payload.writtenAt == now.addingTimeInterval(-5))
         #expect(payload.mimamoriRunning)
@@ -239,32 +269,64 @@ struct StatusBoardPayloadTests {
     }
 
     @Test func listsOnlyTheLatestSteps() {
-        let steps = StatusBoardPayload(snapshot: snapshot, now: now).agents[0].steps
+        let steps = StatusBoardPayload(snapshot: snapshot, key: key, now: now).agents[0].steps
         #expect(steps.count == StatusBoardPayload.maxSteps)
         #expect(steps.map(\.target) == ["File1.swift", "File2.swift", "File3.swift", "File4.swift"])
         #expect(steps[0].running)
     }
 
-    @Test func leavesPathsAndTheCompanionsPartsOnTheMac() throws {
-        let json = String(decoding: try StatusBoardPayload(snapshot: snapshot, now: now).encoded(), as: UTF8.self)
+    /// The card and the waiting request go as the iPhone gets them; the worktree path, which names
+    /// the home folder, stays on the Mac, and so does the SF Symbol, which a browser can't draw.
+    @Test func sendsCardsAndRequestsButNoPaths() throws {
+        let payload = StatusBoardPayload(snapshot: snapshot, key: key, now: now)
+        #expect(payload.agents[0].card == snapshot.agents[0].card)
+        #expect(payload.agents[0].permissionRequest?.detail == "rm -rf dist")
+        #expect(payload.agents[1].card == nil && payload.agents[1].permissionRequest == nil)
+        let json = String(decoding: try payload.encoded(), as: UTF8.self)
+        #expect(json.contains("Sources/Plan.swift"))
         #expect(!json.contains("/Users/me"))
         #expect(!json.contains("worktreePath"))
-        #expect(!json.contains("permissionRequest"))
-        #expect(!json.contains("rm -rf dist"))
-        #expect(!json.contains("\"card\""))
         #expect(!json.contains("symbol"))
+    }
+
+    @Test func namesEachAgentByItsID() {
+        let payload = StatusBoardPayload(snapshot: snapshot, key: key, now: now)
+        #expect(payload.agents.map(\.id) == snapshot.agents.map { StatusBoardAgentID.make(for: $0.worktreePath, key: key) })
+        #expect(Set(payload.agents.map(\.id)).count == 2)
+    }
+
+    /// The list of actions names its agent as the payload does, and leaves the path out too.
+    @Test func sendsAnAgentsActionsByItsID() throws {
+        let call = AgentToolCall(id: "c1", toolName: "Bash", summary: "swift test", filePath: nil, startedAt: now.addingTimeInterval(-30))
+        let actions = AgentActions(worktreePath: "/Users/me/repos/backend/plan", agent: "Codex",
+                                   turns: [.init(prompt: "Plan the release", startedAt: now.addingTimeInterval(-60), calls: [call])],
+                                   waitingCallID: "c1", subagentTitles: ["a1": "Explore"])
+        let board = StatusBoardActions(actions, key: key)
+        #expect(board.id == StatusBoardPayload(snapshot: snapshot, key: key, now: now).agents[0].id)
+        #expect(board.turns == actions.turns)
+        #expect(board.waitingCallID == "c1")
+        #expect(board.subagentTitles == ["a1": "Explore"])
+        let data = try board.encoded()
+        let json = String(decoding: data, as: UTF8.self)
+        #expect(!json.contains("/Users/me") && !json.contains("worktreePath"))
+        #expect(!data.contains(0x0A))
+        let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(Set(object.keys) == ["id", "agent", "turns", "waitingCallID", "subagentTitles"])
+        let turn = try #require((object["turns"] as? [[String: Any]])?.first)
+        #expect(abs(try #require(turn["startedAt"] as? Double) - (1_800_000_000 - 60)) < 0.001)
+        #expect(try StatusBoardActions.decode(data) == board)
     }
 
     /// The page (board.js) reads these names: renaming one breaks it.
     @Test func encodesTheNamesThePageReads() throws {
-        let data = try StatusBoardPayload(snapshot: snapshot, now: now).encoded()
+        let data = try StatusBoardPayload(snapshot: snapshot, key: key, now: now).encoded()
         #expect(!data.contains(0x0A))
         let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         #expect(Set(object.keys) == ["serverNow", "writtenAt", "mimamoriRunning", "agents"])
         #expect(object["serverNow"] as? Double == 1_800_000_000)
         let agents = try #require(object["agents"] as? [[String: Any]])
-        #expect(Set(agents[0].keys) == ["repository", "repositoryColor", "worktree", "agent", "state", "status", "since",
-                                        "task", "steps", "others", "collision"])
+        #expect(Set(agents[0].keys) == ["id", "repository", "repositoryColor", "worktree", "agent", "state", "status",
+                                        "since", "task", "steps", "others", "collision", "card", "permissionRequest"])
         #expect(agents[0]["state"] as? String == "needsYou")
         // Seconds since 1970, give or take the rounding of a Date.
         let since = try #require(agents[0]["since"] as? Double)
@@ -272,11 +334,11 @@ struct StatusBoardPayloadTests {
         let step = try #require((agents[0]["steps"] as? [[String: Any]])?.first)
         #expect(Set(step.keys) == ["tool", "target", "running"])
         // What an agent doesn't have stays out, rather than going as null.
-        #expect(Set(agents[1].keys) == ["repository", "worktree", "agent", "state", "status", "since", "steps", "others"])
+        #expect(Set(agents[1].keys) == ["id", "repository", "worktree", "agent", "state", "status", "since", "steps", "others"])
     }
 
     @Test func survivesTheTripToThePage() throws {
-        let payload = StatusBoardPayload(snapshot: snapshot, now: now)
+        let payload = StatusBoardPayload(snapshot: snapshot, key: key, now: now)
         #expect(try StatusBoardPayload.decode(payload.encoded()) == payload)
     }
 
@@ -288,12 +350,12 @@ struct StatusBoardPayloadTests {
             agent.steps = []
             return agent
         }
-        let payload = StatusBoardPayload(snapshot: kept, now: now)
+        let payload = StatusBoardPayload(snapshot: kept, key: key, now: now)
         #expect(payload.agents.allSatisfy { $0.task == nil && $0.steps.isEmpty })
     }
 
     @Test func saysWhenMimamoriHasQuit() {
-        let payload = StatusBoardPayload(snapshot: AgentWidgetSnapshot(writtenAt: now, mimamoriRunning: false), now: now)
+        let payload = StatusBoardPayload(snapshot: AgentWidgetSnapshot(writtenAt: now, mimamoriRunning: false), key: key, now: now)
         #expect(!payload.mimamoriRunning)
         #expect(payload.agents.isEmpty)
     }

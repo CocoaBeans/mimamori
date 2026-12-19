@@ -305,7 +305,10 @@ extension AppModel {
             self?.agentHub.answerQuestions(id, answers: answers, phone: phone)
         }
         agentHub.onPermissionsChange = { [weak self] in
-            self?.companion.updateSoon { [weak self] in self?.companionAgents() ?? [] }
+            guard let self else { return }
+            self.companion.updateSoon { [weak self] in self?.companionAgents() ?? [] }
+            // An open status board shows the request too, as it comes and goes.
+            if self.statusBoard.hasPages { self.statusBoard.update(self.companionAgents()) }
         }
     }
 
