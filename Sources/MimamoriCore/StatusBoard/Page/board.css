@@ -1,0 +1,338 @@
+/* Written for Safari 15 (an iPad mini 4 on iPadOS 15): no color-mix, :has, dvh or container queries. */
+
+:root {
+  --bg: #0c0c0f;
+  --card: #1b1b20;
+  --card-edge: #2a2a31;
+  --text: #f4f4f6;
+  --text-2: #a3a3ad;
+  --text-3: #6d6d78;
+  --chip: #26262d;
+
+  --needs: #ff9f0a;
+  --needs-bg: rgba(255, 159, 10, 0.12);
+  --working: #0a84ff;
+  --ready: #30d158;
+  --running: #40c8e0;
+  --ended: #8e8e93;
+
+  --red: #ff453a; --orange: #ff9f0a; --yellow: #ffd60a; --green: #30d158; --mint: #66d4cf;
+  --teal: #40c8e0; --cyan: #64d2ff; --blue: #0a84ff; --indigo: #5e5ce6; --purple: #bf5af2;
+  --pink: #ff375f; --brown: #ac8e68;
+
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --pad: max(20px, env(safe-area-inset-left));
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f2f2f7;
+    --card: #ffffff;
+    --card-edge: #e3e3ea;
+    --text: #111114;
+    --text-2: #5c5c66;
+    --text-3: #8e8e96;
+    --chip: #e9e9ef;
+    --needs: #f28a00;
+    --needs-bg: rgba(255, 149, 0, 0.1);
+    --working: #007aff;
+    --ready: #28a745;
+    --running: #1f9fb8;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.35 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  -webkit-text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  padding: max(16px, env(safe-area-inset-top)) var(--pad) max(20px, env(safe-area-inset-bottom));
+}
+
+[hidden] { display: none !important; }
+
+/* Header */
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 600;
+  font-size: 17px;
+  color: var(--text-2);
+  flex: none;
+}
+.brand img { border-radius: 7px; }
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--chip);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.chip .dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.chip.needsYou { background: var(--needs); color: #1a1000; }
+.chip.needsYou .dot { background: #1a1000; }
+
+.clock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex: none;
+  line-height: 1.1;
+}
+.clock .time { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.5px; }
+.clock .date { font-size: 13px; color: var(--text-2); }
+
+/* Banner for a quiet Mac, an unreadable snapshot or a lost connection */
+
+.banner {
+  margin: -4px 0 16px;
+  padding: 11px 16px;
+  border-radius: 12px;
+  background: var(--chip);
+  color: var(--text-2);
+  font-size: 15px;
+}
+.banner.alert { background: rgba(255, 69, 58, 0.16); color: var(--text); }
+
+/* Agents */
+
+.agents {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.agents.one {
+  grid-template-columns: minmax(0, 720px);
+  justify-content: center;
+  margin-top: 6vh;
+}
+.agents.dim .card { opacity: 0.55; }
+
+.card {
+  position: relative;
+  overflow: hidden;
+  padding: 16px 18px 16px 22px;
+  border-radius: 18px;
+  background: var(--card);
+  border: 1px solid var(--card-edge);
+}
+/* The repository's colour, down the card's edge. */
+.card .edge {
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 5px;
+  background: var(--text-3);
+}
+
+.card.needsYou {
+  border-color: var(--needs);
+  background: linear-gradient(var(--needs-bg), var(--needs-bg)), var(--card);
+  box-shadow: 0 0 0 1px var(--needs), 0 0 24px rgba(255, 159, 10, 0.25);
+  animation: beckon 2.4s ease-in-out infinite;
+}
+.card.ended { opacity: 0.6; }
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.agent-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  background: var(--chip);
+  white-space: nowrap;
+}
+.state .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.state .for { color: var(--text-2); font-weight: 500; font-variant-numeric: tabular-nums; }
+.state.needsYou { background: var(--needs); color: #1a1000; }
+.state.needsYou .for { color: rgba(26, 16, 0, 0.7); }
+.state.working { color: var(--working); }
+.state.working .dot { animation: pulse 1.6s ease-in-out infinite; }
+.state.ready { color: var(--ready); }
+.state.running { color: var(--running); }
+.state.ended { color: var(--ended); }
+
+.where {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 5px;
+  font-size: 14px;
+  color: var(--text-2);
+  min-width: 0;
+}
+.repo { display: inline-flex; align-items: center; gap: 6px; flex: none; font-weight: 600; }
+.repo .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
+.branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+.branch svg { flex: none; width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 1.6; }
+.branch span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.ask {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: var(--needs);
+  color: #1a1000;
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.task {
+  margin-top: 11px;
+  color: var(--text-2);
+  font-size: 15px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.steps {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--card-edge);
+}
+.step {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 0;
+  color: var(--text-3);
+  font-size: 13px;
+}
+.step .tool { flex: none; font-weight: 600; }
+.step .target {
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.step .mark { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--card-edge); align-self: center; }
+.step:first-child { color: var(--text); font-size: 15px; }
+.step:first-child .target {
+  font-size: 13.5px;
+  white-space: normal;
+  word-break: break-all;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.step.live .mark { background: var(--working); animation: pulse 1.6s ease-in-out infinite; }
+.card.needsYou .step.live .mark { background: var(--needs); }
+
+.note { margin-top: 10px; font-size: 13px; color: var(--text-2); }
+.note.collision { color: var(--needs); font-weight: 600; }
+
+/* A bigger card when only one agent is at work. */
+.agents.one .card { padding: 24px 28px 24px 32px; border-radius: 24px; }
+.agents.one .card .edge { width: 7px; }
+.agents.one .agent-name { font-size: 30px; }
+.agents.one .where { font-size: 16px; }
+.agents.one .task { font-size: 18px; -webkit-line-clamp: 3; }
+.agents.one .step:first-child { font-size: 18px; }
+.agents.one .step:first-child .target { font-size: 15px; }
+.agents.one .ask { font-size: 19px; }
+
+/* Nothing at work */
+
+.quiet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 62vh;
+  gap: 10px;
+  color: var(--text-2);
+}
+.quiet-time { font-size: 96px; font-weight: 200; letter-spacing: -3px; color: var(--text); font-variant-numeric: tabular-nums; }
+.quiet-note { font-size: 19px; }
+
+/* Someone needs you: a soft orange edge around the whole screen, visible from across the desk. */
+
+.glow {
+  position: fixed;
+  left: 0; top: 0; right: 0; bottom: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 0 transparent;
+  transition: box-shadow 0.6s;
+  z-index: 10;
+}
+body.attention .glow {
+  box-shadow: inset 0 0 0 4px var(--needs), inset 0 0 60px rgba(255, 159, 10, 0.35);
+  animation: beckon-screen 2.4s ease-in-out infinite;
+}
+
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+@keyframes beckon { 0%, 100% { box-shadow: 0 0 0 1px var(--needs), 0 0 24px rgba(255, 159, 10, 0.25); }
+                    50% { box-shadow: 0 0 0 1px var(--needs), 0 0 6px rgba(255, 159, 10, 0.1); } }
+@keyframes beckon-screen { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .card.needsYou, .state .dot, .step.live .mark, body.attention .glow { animation: none !important; }
+}
+
+@media (max-width: 560px) {
+  .top { flex-wrap: wrap; }
+  .summary { order: 3; flex-basis: 100%; }
+  .agents { grid-template-columns: 1fr; }
+}

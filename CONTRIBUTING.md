@@ -37,6 +37,10 @@ ID, if you like), and keep them out of your pull request:
   CryptoKit only, and builds for macOS and iOS. `MimamoriCore` re-exports it.
 - **Add a test** when you touch a parser, a rule, the agent status machine or anything else in
   `MimamoriCore`. The tests use Swift Testing; some run real `git` in temporary repositories.
+- **The status board's page** is plain HTML, CSS and JavaScript in
+  `Sources/MimamoriCore/StatusBoard/Page`, for Safari 15, with no framework and no build step. Put
+  logic that needs no page in `board-core.js`, where the tests run it in JavaScriptCore. A new
+  file there also needs a `StatusBoardFile` case, so the board serves it.
 - **Run `swift test`** before opening a pull request, and build the app once
   (`MIMAMORI_SIGN=adhoc Scripts/make-app.sh`) if you changed a view or the Xcode project.
 - **Show UI changes.** A screenshot in the pull request helps. The debug hooks in the README

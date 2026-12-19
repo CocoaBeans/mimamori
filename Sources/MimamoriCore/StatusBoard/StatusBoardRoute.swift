@@ -5,6 +5,8 @@ public enum StatusBoardFile: String, CaseIterable, Sendable {
     case page = "index.html"
     case style = "board.css"
     case script = "board.js"
+    /// What the page works out apart from drawing, which Core's tests run too.
+    case core = "board-core.js"
     /// The icon an iPad shows for the board on its Home Screen.
     case icon = "icon-180.png"
 
@@ -12,7 +14,7 @@ public enum StatusBoardFile: String, CaseIterable, Sendable {
         switch self {
         case .page: "text/html; charset=utf-8"
         case .style: "text/css; charset=utf-8"
-        case .script: "text/javascript; charset=utf-8"
+        case .script, .core: "text/javascript; charset=utf-8"
         case .icon: "image/png"
         }
     }

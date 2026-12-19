@@ -11,6 +11,7 @@
 		7A1C0000000000000000010C /* MimamoriShared.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7A1C00000000000000000004 /* MimamoriShared.framework */; };
 		7A1C00000000000000000101 /* MimamoriCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7A1C00000000000000000002 /* MimamoriCore.framework */; };
 		7A1C00000000000000000102 /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C00000000000000000011 /* AppIcon.icns */; };
+		7A1C0000000000000000010D /* Page in Resources */ = {isa = PBXBuildFile; fileRef = 7A1C0000000000000000001D /* Page */; };
 		7A1C00000000000000000103 /* MimamoriCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7A1C00000000000000000002 /* MimamoriCore.framework */; };
 		7A1C00000000000000000104 /* MimamoriWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 7A1C00000000000000000003 /* MimamoriWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		7A1C00000000000000000105 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 7A1C00000000000000000D01 /* Sparkle */; };
@@ -136,6 +137,7 @@
 		7A1C00000000000000000002 /* MimamoriCore.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = MimamoriCore.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		7A1C00000000000000000003 /* MimamoriWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MimamoriWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		7A1C00000000000000000011 /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = AppIcon.icns; sourceTree = "<group>"; };
+		7A1C0000000000000000001D /* Page */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Sources/MimamoriCore/StatusBoard/Page; sourceTree = SOURCE_ROOT; };
 		7A1C00000000000000000012 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		7A1C00000000000000000013 /* Package.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Package.swift; sourceTree = "<group>"; };
 		7A1C00000000000000000014 /* Mimamori.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Mimamori.entitlements; sourceTree = "<group>"; };
@@ -275,6 +277,7 @@
 			children = (
 				7A1C00000000000000000011 /* AppIcon.icns */,
 				7A1C00000000000000000012 /* Info.plist */,
+				7A1C0000000000000000001D /* Page */,
 				7A1C00000000000000000014 /* Mimamori.entitlements */,
 				7A1C0000000000000000001B /* MimamoriCompanion-AppStore.entitlements */,
 				7A1C00000000000000000018 /* MimamoriCompanion-AppStore-Info.plist */,
@@ -551,6 +554,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				7A1C00000000000000000102 /* AppIcon.icns in Resources */,
+				7A1C0000000000000000010D /* Page in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Agents">
+<meta name="color-scheme" content="dark light">
+<meta name="referrer" content="no-referrer">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="board.css">
+<title>Mimamori · Agents</title>
+</head>
+<body>
+<div class="glow" aria-hidden="true"></div>
+<header class="top">
+  <div class="brand">
+    <img src="icon-180.png" alt="" width="28" height="28">
+    <span>Mimamori</span>
+  </div>
+  <div class="summary" id="summary" aria-live="polite"></div>
+  <div class="clock" aria-hidden="true">
+    <span class="time" id="time"></span>
+    <span class="date" id="date"></span>
+  </div>
+</header>
+<div class="banner" id="banner" role="status" hidden></div>
+<main class="agents" id="agents"></main>
+<section class="quiet" id="quiet" hidden>
+  <div class="quiet-time" id="quiet-time"></div>
+  <div class="quiet-note">All quiet. No agents at work.</div>
+</section>
+<script src="board-core.js"></script>
+<script src="board.js"></script>
+</body>
+</html>

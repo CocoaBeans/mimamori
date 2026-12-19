@@ -17,7 +17,8 @@ let package = Package(
 
         // Everything that knows about git, the file system and change analysis.
         // No SwiftUI in here, so it can be tested quickly from the command line.
-        .target(name: "MimamoriCore", dependencies: ["MimamoriShared"]),
+        // The status board's page ships as resources; Xcode copies them by itself.
+        .target(name: "MimamoriCore", dependencies: ["MimamoriShared"], resources: [.process("StatusBoard/Page")]),
 
         // The macOS app: SwiftUI shell over MimamoriCore. Mimamori.xcodeproj builds the shipped,
         // signed app from the same sources; this target is for `swift run` and the debug hooks.

@@ -86,6 +86,7 @@ struct StatusBoardRouteTests {
         #expect(route("/b/\(key)/index.html") == .file(.page))
         #expect(route("/b/\(key)/board.css") == .file(.style))
         #expect(route("/b/\(key)/board.js") == .file(.script))
+        #expect(route("/b/\(key)/board-core.js") == .file(.core))
         #expect(route("/b/\(key)/icon-180.png") == .file(.icon))
         #expect(route("/b/\(key)/agents.json") == .agents)
         #expect(route("/b/\(key)/events") == .events)
@@ -304,6 +305,11 @@ struct StatusBoardPageTests {
         String(decoding: try #require(StatusBoardPage.data(for: file)), as: UTF8.self)
     }
 
+    /// The page's two scripts, as one text.
+    private func scripts() throws -> String {
+        try text(.core) + "\n" + text(.script)
+    }
+
     @Test func servesEveryFileButTheIcon() throws {
         for file in StatusBoardFile.allCases where file != .icon {
             #expect(try !text(file).isEmpty)
@@ -314,11 +320,11 @@ struct StatusBoardPageTests {
     /// The page's links are relative, so they stay under the key; each must be one the board serves.
     @Test func linksOnlyToWhatTheBoardServes() throws {
         let page = try text(.page)
-        for file in [StatusBoardFile.style, .script, .icon] {
+        for file in StatusBoardFile.allCases where file != .page {
             #expect(page.contains("\"\(file.rawValue)\""))
             #expect(StatusBoardRoute(method: "GET", path: "/b/k/\(file.rawValue)", key: "k") == .file(file))
         }
-        let script = try text(.script)
+        let script = try scripts()
         #expect(script.contains("new EventSource('events')"))
         #expect(script.contains("fetch('agents.json'"))
         #expect(StatusBoardRoute(method: "GET", path: "/b/k/events", key: "k") == .events)
@@ -332,23 +338,23 @@ struct StatusBoardPageTests {
     @Test func keepsToWhatSafari15Runs() throws {
         // Comments name what is left out, so only the code is checked.
         let style = try text(.style).replacingOccurrences(of: #"/\*[\s\S]*?\*/"#, with: "", options: .regularExpression)
-        let script = try text(.script).split(separator: "\n")
+        let script = try scripts().split(separator: "\n")
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")
         for newer in ["color-mix(", ":has(", "dvh", "@container"] {
             #expect(!style.contains(newer), "board.css uses \(newer)")
         }
         for newer in [".at(", "structuredClone", "Object.hasOwn", "import ", "export "] {
-            #expect(!script.contains(newer), "board.js uses \(newer)")
+            #expect(!script.contains(newer), "The page's scripts use \(newer)")
         }
     }
 
-    /// board.js draws from these names; StatusBoardPayloadTests checks the payload sends them.
+    /// The page draws from these names; StatusBoardPayloadTests checks the payload sends them.
     @Test func readsThePayloadsNames() throws {
-        let script = try text(.script)
+        let script = try scripts()
         for name in ["serverNow", "writtenAt", "mimamoriRunning", "agents", "repositoryColor", "worktree",
                      "state", "status", "since", "task", "steps", "others", "collision", "running", "target", "tool"] {
-            #expect(script.contains(".\(name)"), "board.js doesn't read \(name)")
+            #expect(script.contains(".\(name)"), "The page doesn't read \(name)")
         }
     }
 
