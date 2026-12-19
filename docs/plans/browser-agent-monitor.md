@@ -50,9 +50,13 @@ JavaScript, with no framework and no build step, served from the app as the boar
 The board's link opens one page, with a switch in its header:
 - **Board:** today's wall view, to read from across the room.
 - **Agents:** the iPhone app's screen. Agents in its groups (Needs you, Working, Waiting on tasks,
-  Ready, Ended), each with its full card. A tap opens the agent's list of actions.
+  Ready, Ended), which fold as the iPhone's do. Its Details switch shows each card detailed (the
+  task, recent steps, files, subagents and background commands) or as one line per agent.
+- **An agent's list of actions,** from a tap on its card, as on the iPhone: the detailed card on
+  top, then every step of the turn under way, newest first, then the turns before it under their
+  prompts, each step saying which subagent took it. Up to 200 steps, as the Mac keeps.
 
-The page remembers the choice, per browser. Until one is made, it opens on Agents on a narrow
+The page remembers the view, the Details switch and folded groups, per browser. Until one is made, it opens on Agents on a narrow
 screen, such as a phone, and on Board on a wide one.
 
 ### What the page gets
@@ -131,9 +135,9 @@ merge rebases), and so can 3–4 and 5.
    16.4 in CI.
 2. **The data.** Ids, cards and requests in the payload, `actions/<id>`, and cards built only while
    a page is open. Core tests on the JSON's shape and the routes; the app's wiring.
-3. **The Agents view.** The switch, and the groups and cards ported from `AgentCardView`: clocks,
-   steps, files with their bars, changes, other agents, subagents, commands, questions, and a
-   waiting request with its countdown, read-only. Light and dark, Safari 15, and every button with
+3. **The Agents view.** The view switch, the Details switch, folding groups, and the cards ported
+   from `AgentCardView`: clocks, steps, files with their bars, changes, other agents, subagents,
+   commands, questions, and a waiting request with its countdown, read-only. Light and dark, Safari 15, and every button with
    a label and a title for its tooltip. README, Help, CHANGELOG.
 4. **The list of actions.** Ported from `AgentActionsView`, opened by a tap on a card. Back returns
    to the list where it was.
