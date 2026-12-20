@@ -531,7 +531,7 @@ struct TimelineStepPane: View {
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Between steps").font(.headline)
-                Text(Format.dateTime.string(from: playhead)).monospacedDigit().foregroundStyle(.secondary)
+                Text(timelineClock(playhead)).monospacedDigit().foregroundStyle(.secondary)
                 if let previous = history.step(before: playhead) {
                     let quiet = Format.duration(max(0, playhead.timeIntervalSince(previous.end(now: now))))
                     Text("Quiet for \(quiet) since \(previous.tool)").foregroundStyle(.secondary)

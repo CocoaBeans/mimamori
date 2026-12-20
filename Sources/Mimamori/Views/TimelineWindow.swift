@@ -71,8 +71,10 @@ struct WorktreeTimelineView: View {
                                        description: Text("Steps appear here as agents with hooks work in this worktree, and snapshots as Mimamori takes them. Steps are kept as long as the activity feed."))
             } else {
                 VSplitView {
+                    // No taller than its lanes need, so the step and files below get the rest.
                     tracksArea
-                        .frame(minHeight: min(tracksHeight, 160) + 90, idealHeight: tracksHeight + 90)
+                        .frame(minHeight: min(tracksHeight, 160) + 90, idealHeight: tracksHeight + 90,
+                               maxHeight: max(tracksHeight + 110, 300))
                     HSplitView {
                         TimelineStepPane(history: history, playhead: playhead, now: now, onSelect: { step in
                             live = false
