@@ -28,6 +28,12 @@ the ones the update window and the release page show, are in [docs/releases](doc
   **Back**, or the browser's own, returns to the list where you were
   ([#144](https://github.com/CocoaBeans/mimamori/pull/144)).
 
+### Changed
+
+- **The iPhone's Settings, organized**: its switches sit in headed groups (Notify me when, In the
+  background, Connection, Screen, and Help and About) with shorter explanations, and the app's
+  version shows at the bottom ([#145](https://github.com/CocoaBeans/mimamori/pull/145)).
+
 ## [1.8.0] - 2026-12-17
 
 ### Added
