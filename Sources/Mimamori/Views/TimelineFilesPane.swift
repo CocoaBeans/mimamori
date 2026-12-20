@@ -64,7 +64,6 @@ struct TimelineFilesPane: View {
             .labelsHidden()
             .fixedSize()
             .help("What changed here: this snapshot against the one before. All changes up to here: against a baseline")
-            .accessibilityLabel("Compare")
             if compare != .changedHere {
                 Picker("Baseline", selection: $baseline) {
                     ForEach(TimelineBaseline.allCases) { Text($0.title).tag($0) }
@@ -72,7 +71,6 @@ struct TimelineFilesPane: View {
                 .labelsHidden()
                 .fixedSize()
                 .help("What this snapshot is compared with: HEAD when it was taken, the start marker, or the branch point")
-                .accessibilityLabel("Baseline")
             }
         }
         .onChange(of: baseline) { _, baseline in

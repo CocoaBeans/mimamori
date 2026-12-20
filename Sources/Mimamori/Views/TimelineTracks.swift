@@ -131,7 +131,7 @@ struct TimelineTracks: View {
             @unknown default: break
             }
         }
-        .accessibilityHint("Swipe up or down to move to the next or previous step")
+        .accessibilityHint("The arrow keys move to the previous or next step; with Shift, turn; with Option, snapshot")
     }
 
     private var accessibilityValue: String {
@@ -468,6 +468,7 @@ struct TimelineOverview: View {
         .help("The whole history. The box is what the tracks show: drag to move along it")
         .accessibilityElement()
         .accessibilityLabel("Overview of the whole history")
+        .accessibilityValue("The tracks show \(timelineClock(visible.lowerBound)) to \(timelineClock(visible.upperBound))")
     }
 }
 
@@ -519,8 +520,10 @@ struct TimelineStepPane: View {
         if let step {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
+                    // The tool's name says what the symbol does, so VoiceOver reads it once.
                     Image(systemName: step.category.symbol).foregroundStyle(step.category.timelineColor)
-                    Text(step.tool).font(.headline)
+                        .accessibilityHidden(true)
+                    Text(step.tool).font(.headline).accessibilityAddTraits(.isHeader)
                 }
                 if let target = step.path ?? step.summary {
                     Text(target)
@@ -535,7 +538,7 @@ struct TimelineStepPane: View {
             }
         } else {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Between steps").font(.headline)
+                Text("Between steps").font(.headline).accessibilityAddTraits(.isHeader)
                 Text(timelineClock(playhead)).monospacedDigit().foregroundStyle(.secondary)
                 if let previous = history.step(before: playhead) {
                     let quiet = Format.duration(max(0, playhead.timeIntervalSince(previous.end(now: now))))
