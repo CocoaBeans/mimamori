@@ -15,8 +15,17 @@
   var ui = {
     summary: $('summary'), banner: $('banner'), agents: $('agents'), quiet: $('quiet'),
     time: $('time'), date: $('date'), quietTime: $('quiet-time'),
-    list: $('list'), empty: $('empty'), showBoard: $('show-board'), showAgents: $('show-agents'), details: $('details')
+    list: $('list'), empty: $('empty'), showBoard: $('show-board'), showAgents: $('show-agents'), details: $('details'),
+    pair: $('pair'), pairing: $('pairing'), pairingLink: $('pairing-link'), pairingGo: $('pairing-go'),
+    pairingCancel: $('pairing-cancel'), pairingNote: $('pairing-note')
   };
+  // Pairing, and signing answers, from answers.js.
+  var answers = window.MimamoriAnswers;
+  // Bumped when an answer's state changes, so the cards are drawn again.
+  var answerState = 0;
+  // A press under way, and whether a redraw waited for it or for typing to end.
+  var pressing = false;
+  var drawLater = false;
 
   // What this browser chose, kept between visits: a private window may keep nothing.
   function stored(name, fallback) {
@@ -150,11 +159,44 @@
     return chip;
   }
 
-  function draw() {
+  // Pressing a button or typing an answer of your own: a redraw would take it from under you,
+  // losing the press or the field, so it waits.
+  function busy() {
+    var active = document.activeElement;
+    var typing = !!active && active.tagName === 'INPUT' && active.type === 'text' && ui.list.contains(active);
+    return pressing || typing;
+  }
+
+  function drawIfWaiting() {
+    if (drawLater && !busy()) draw();
+  }
+
+  function release() {
+    pressing = false;
+    drawIfWaiting();
+  }
+
+  // How the cards answer requests, for cards.js.
+  function answering() {
+    return { possible: answers.possible(), can: answers.possible() && answers.paired(), send: answers.send, onChange: redraw };
+  }
+
+  // Draws again for an answer's new state, at once, and puts the keyboard on `focus`.
+  function redraw(focus) {
+    answerState += 1;
+    draw(true);
+    var target = focus && ui.list.querySelector('[data-focus="' + focus + '"]');
+    if (target) target.focus({ preventScroll: true });
+  }
+
+  // `now` for what you asked for, drawn at once; what the Mac sends may wait (`busy`).
+  function draw(now) {
+    if (now !== true && busy()) { drawLater = true; return; }
+    drawLater = false;
     var data = latest;
     var agents = (data && data.agents) || [];
     var why = core.doubt(data, failures);
-    var key = JSON.stringify([agents, why, view, detailed, folded, opened, actions]);
+    var key = JSON.stringify([agents, why, view, detailed, folded, opened, actions, answers.paired(), answerState]);
     if (key === drawnKey) return;
     drawnKey = key;
 
@@ -178,6 +220,7 @@
     ui.details.title = detailed
       ? 'Showing each agent\u2019s task, steps, files, subagents and commands. Press for one line per agent.'
       : 'Show each agent\u2019s task, steps, files, subagents and commands';
+    showPairing(board);
 
     // A redraw replaces the group titles and cards: keep the keyboard on the button it was on.
     var focused = document.activeElement && document.activeElement.getAttribute('data-focus');
@@ -190,15 +233,15 @@
       var agent = agents.filter(function (a) { return a.id === opened; })[0] || null;
       if (agent) openedAgent = agent;
       window.MimamoriCards.drawActions(ui.list, agent, actions,
-        { id: opened, last: openedAgent, now: macNow(), onBack: back });
+        { id: opened, last: openedAgent, now: macNow(), onBack: back, answering: answering() });
       ui.list.className = 'list' + (why ? ' dim' : '');
     } else {
       window.MimamoriCards.draw(ui.list, agents,
-        { detailed: detailed, folded: folded, now: macNow(), onToggle: fold, onOpen: openActions });
+        { detailed: detailed, folded: folded, now: macNow(), onToggle: fold, onOpen: openActions, answering: answering() });
       ui.list.className = 'list' + (why ? ' dim' : '');
-      var again = focused && ui.list.querySelector('[data-focus="' + focused + '"]');
-      if (again) again.focus({ preventScroll: true });
     }
+    var again = !board && focused && ui.list.querySelector('[data-focus="' + focused + '"]');
+    if (again) again.focus({ preventScroll: true });
     var listed = agents.length > 0 || opened != null;
     ui.agents.hidden = !board || !agents.length;
     ui.quiet.hidden = !board || agents.length > 0 || !data;
@@ -227,11 +270,53 @@
     if (view === 'agents') window.MimamoriCards.tick(now);
   }
 
+  // Pair…, where the page could answer: over HTTPS, or on the Mac itself. Paired, it says so,
+  // and pairs again with a new link.
+  function showPairing(board) {
+    ui.pair.hidden = board || !answers.possible();
+    if (ui.pair.hidden) ui.pairing.hidden = true;
+    ui.pair.setAttribute('aria-expanded', ui.pairing.hidden ? 'false' : 'true');
+    var paired = answers.paired();
+    ui.pair.textContent = paired ? 'Paired' : 'Pair\u2026';
+    ui.pair.classList.toggle('paired', paired);
+    ui.pair.setAttribute('aria-label', paired ? 'Paired to answer requests. Pair again' : 'Pair this browser to answer requests');
+    ui.pair.title = paired
+      ? 'This browser can answer your agents\u2019 requests. Press to paste a new pairing link.'
+      : 'Paste the pairing link from Mimamori\u2019s Settings \u203A Browser, to answer requests here';
+  }
+
+  // A pairing link pasted in, for a page on a Home Screen, which keeps its storage apart from the
+  // browser's and so can't be opened with the link.
+  function openPairing() {
+    ui.pairing.hidden = !ui.pairing.hidden;
+    ui.pairingNote.textContent = '';
+    ui.pair.setAttribute('aria-expanded', ui.pairing.hidden ? 'false' : 'true');
+    if (!ui.pairing.hidden) ui.pairingLink.focus();
+  }
+
+  function closePairing() {
+    ui.pairing.hidden = true;
+    ui.pairingLink.value = '';
+    ui.pair.setAttribute('aria-expanded', 'false');
+    ui.pair.focus();
+  }
+
+  function pairWithLink() {
+    answers.pair(ui.pairingLink.value).then(function (ok) {
+      if (!ok) {
+        ui.pairingNote.textContent = 'That isn\u2019t a pairing link from Mimamori. Copy it again in Settings \u203A Browser.';
+        return;
+      }
+      closePairing();
+      redraw();
+    });
+  }
+
   function show(next) {
     if (view === next) return;
     view = next;
     store('view', view);
-    draw();
+    draw(true);
     window.scrollTo(0, 0);
   }
 
@@ -251,7 +336,7 @@
     opened = id;
     openedAgent = null;
     actions = null;
-    draw();
+    draw(true);
     window.scrollTo(0, 0);
     var title = ui.list.querySelector('.a-nav-title');
     if (title) title.focus({ preventScroll: true });
@@ -269,7 +354,7 @@
     openedAgent = null;
     actions = null;
     pushed = false;
-    draw();
+    draw(true);
     window.scrollTo(0, listScroll);
     var button = ui.list.querySelector('[data-focus="open-' + id + '"]');
     if (button) button.focus({ preventScroll: true });
@@ -313,7 +398,7 @@
     if (at >= 0) folded.splice(at, 1);
     else folded.push(n);
     store('folded', folded);
-    draw();
+    draw(true);
   }
 
   ui.showBoard.addEventListener('click', function () { show('board'); });
@@ -321,8 +406,23 @@
   ui.details.addEventListener('click', function () {
     detailed = !detailed;
     store('details', detailed);
-    draw();
+    draw(true);
   });
+  ui.pair.addEventListener('click', openPairing);
+  ui.pairingGo.addEventListener('click', pairWithLink);
+  ui.pairingCancel.addEventListener('click', closePairing);
+  ui.pairingLink.addEventListener('keydown', function (event) {
+    if (event.key === 'Enter') pairWithLink();
+    if (event.key === 'Escape') closePairing();
+  });
+  // A press ends with its click, after the button has heard it; one that turns into a scroll is
+  // cancelled; and one with no click lets go a moment after.
+  document.addEventListener('pointerdown', function () { pressing = true; }, true);
+  document.addEventListener('click', function () { setTimeout(release, 0); }, true);
+  document.addEventListener('pointercancel', function () { setTimeout(release, 0); }, true);
+  document.addEventListener('pointerup', function () { setTimeout(release, 400); }, true);
+  // Done typing: the redraw that waited.
+  ui.list.addEventListener('focusout', function () { setTimeout(drawIfWaiting, 0); });
 
   // The list is put back where it was by hand, not by the browser, which would scroll the list
   // of actions instead.
@@ -413,6 +513,7 @@
   });
 
   setInterval(tick, 1000);
+  answers.start(function () { redraw(); });
   // A list of actions open when the page was reloaded opens again.
   if (history.state && history.state.agent && view === 'agents') {
     pushed = true;

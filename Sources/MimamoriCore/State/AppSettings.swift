@@ -54,6 +54,9 @@ public struct AppSettings: Codable, Hashable, Sendable {
     /// The port the board listens on, kept so its link stays the same from one launch to the next.
     public var statusBoardPort: Int = AppSettings.defaultStatusBoardPort
     public static let defaultStatusBoardPort = 8737
+    /// The Mac's name on its tailnet, "studio.tail1234.ts.net", where `tailscale serve` gives the
+    /// board HTTPS, so paired browsers can answer there. Empty until found or typed.
+    public var statusBoardTailnetName: String = ""
     public var customAgentNames: [String] = []
     public var agentsWindowFloats: Bool = false
     /// Rows show the task, recent steps and files; off for one-line-per-agent rows.
@@ -111,6 +114,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
         statusBoardEnabled = c.decode(.statusBoardEnabled, or: defaults.statusBoardEnabled)
         statusBoardKey = c.decode(.statusBoardKey, or: defaults.statusBoardKey)
         statusBoardPort = c.decode(.statusBoardPort, or: defaults.statusBoardPort)
+        statusBoardTailnetName = c.decode(.statusBoardTailnetName, or: defaults.statusBoardTailnetName)
         customAgentNames = c.decode(.customAgentNames, or: defaults.customAgentNames)
         agentsWindowFloats = c.decode(.agentsWindowFloats, or: defaults.agentsWindowFloats)
         agentsWindowDetailed = c.decode(.agentsWindowDetailed, or: defaults.agentsWindowDetailed)

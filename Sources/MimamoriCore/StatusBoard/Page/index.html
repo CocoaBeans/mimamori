@@ -26,6 +26,7 @@
       <button type="button" id="show-agents" title="Show the agents in groups, on cards like the iPhone app's" aria-label="Agents view">Agents</button>
     </div>
     <button type="button" class="details" id="details" title="Show each agent's task, steps, files, subagents and commands" aria-label="Details">Details</button>
+    <button type="button" class="pair" id="pair" hidden>Pair…</button>
   </div>
   <div class="clock" aria-hidden="true">
     <span class="time" id="time"></span>
@@ -33,6 +34,16 @@
   </div>
 </header>
 <div class="banner" id="banner" role="status" hidden></div>
+<section class="pairing" id="pairing" aria-labelledby="pairing-title" hidden>
+  <h2 id="pairing-title">Pair this browser</h2>
+  <p>To answer your agents' requests here, paste the pairing link from Mimamori's Settings › Browser.</p>
+  <div class="pairing-row">
+    <input type="text" id="pairing-link" placeholder="Pairing link" aria-label="Pairing link" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button type="button" id="pairing-go" title="Pair with the link you pasted" aria-label="Pair">Pair</button>
+    <button type="button" id="pairing-cancel" title="Close this without pairing" aria-label="Cancel">Cancel</button>
+  </div>
+  <p class="pairing-note" id="pairing-note" role="status"></p>
+</section>
 <main class="agents" id="agents"></main>
 <main class="list" id="list" hidden></main>
 <p class="empty" id="empty" hidden>No agents at work.</p>
@@ -42,6 +53,7 @@
 </section>
 <script src="board-core.js"></script>
 <script src="cards.js"></script>
+<script src="answers.js"></script>
 <script src="board.js"></script>
 </body>
 </html>

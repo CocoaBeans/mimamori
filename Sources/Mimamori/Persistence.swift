@@ -25,6 +25,13 @@ enum Persistence {
     /// pairings of the Mimamori you use.
     static let companionKeychain = CompanionKeychain(
         service: isScratch ? "com.kevinross.Mimamori.companion.scratch" : CompanionKeychain.standard.service)
+    /// The browsers paired to answer from the status board; their secrets are in the Keychain.
+    static var statusBoardBrowsersURL: URL { supportDirectory.appendingPathComponent("browsers.json") }
+    /// Where paired browsers' secrets are kept, apart from the iPhones', and a scripted run's apart
+    /// from yours.
+    static let browserKeychain = CompanionKeychain(
+        service: isScratch ? "com.kevinross.Mimamori.browser.scratch" : CompanionKeychain.browsers.service,
+        label: CompanionKeychain.browsers.label)
 
     static let state = StateFile(url: stateURL)
 }

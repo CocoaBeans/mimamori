@@ -504,14 +504,17 @@ struct StatusBoardPageTests {
         #expect(!fresh.statusBoardEnabled)
         #expect(fresh.statusBoardKey.isEmpty)
         #expect(fresh.statusBoardPort == AppSettings.defaultStatusBoardPort)
+        #expect(fresh.statusBoardTailnetName.isEmpty)
 
         var settings = AppSettings()
         settings.statusBoardEnabled = true
         settings.statusBoardKey = "AbCdEfGhIjKlMnOp"
         settings.statusBoardPort = 50123
+        settings.statusBoardTailnetName = "studio.tail1234.ts.net"
         let loaded = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
         #expect(loaded.statusBoardEnabled)
         #expect(loaded.statusBoardKey == "AbCdEfGhIjKlMnOp")
         #expect(loaded.statusBoardPort == 50123)
+        #expect(loaded.statusBoardTailnetName == "studio.tail1234.ts.net")
     }
 }

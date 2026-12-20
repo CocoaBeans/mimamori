@@ -40,7 +40,7 @@ ID, if you like), and keep them out of your pull request:
 - **The browser page** (Settings › Browser) is plain HTML, CSS and JavaScript in
   `Sources/MimamoriCore/StatusBoard/Page`, for Safari 15, with no framework and no build step.
   `board.js` draws the Board view and `cards.js` the Agents view's cards and an agent's list of
-  actions. Put logic that needs no page in `board-core.js`, where the tests run it in
+  actions; `answers.js` keeps a paired browser's key and signs its answers with Web Crypto. Put logic that needs no page in `board-core.js`, where the tests run it in
   JavaScriptCore against the Swift it copies from the iPhone's card and list. A new file there also needs a `StatusBoardFile` case, so it is served.
 - **Run `swift test`** before opening a pull request, and build the app once
   (`MIMAMORI_SIGN=adhoc Scripts/make-app.sh`) if you changed a view or the Xcode project.
