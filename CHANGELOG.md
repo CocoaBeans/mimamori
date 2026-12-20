@@ -27,6 +27,11 @@ the ones the update window and the release page show, are in [docs/releases](doc
   the subagent that took it and how long it took, then the turns before it under their prompts.
   **Back**, or the browser's own, returns to the list where you were
   ([#144](https://github.com/CocoaBeans/mimamori/pull/144)).
+- **A key to the turn timeline**: hover over an agent's card in the Agents window and click the
+  ⓘ beside its strip for what each colour and shape means, with the turn's counts; Help's Agents
+  topic has the same key. A step waiting for your permission is now an orange outline that
+  pulses, so it can't be taken for a question, and a failed step is red with a notch, on the Mac,
+  the iPhone and the browser ([#149](https://github.com/CocoaBeans/mimamori/pull/149)).
 
 ### Changed
 
