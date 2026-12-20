@@ -265,6 +265,10 @@ var MimamoriBoard = (function () {
   function stepsText(agent, detailed) {
     var count = agent.card && agent.card.callsThisTurn;
     if (!detailed || agent.state !== 'working' || !count) return null;
+    return stepCount(count);
+  }
+
+  function stepCount(count) {
     return count === 1 ? '1 step' : count + ' steps';
   }
 
@@ -322,6 +326,36 @@ var MimamoriBoard = (function () {
     return left > 0 ? verb + ' in ' + countdown(left) + ' unless you answer' : verb + ' now\u2026';
   }
 
+  // The list of actions, from a tap on a card (AgentActionsView).
+
+  // "app \u203A main": where the agent works, as the list's title.
+  function actionsTitle(agent) {
+    return agent ? (agent.repository || '') + ' \u203A ' + (agent.worktree || '') : 'Actions';
+  }
+
+  // A turn's heading: "This turn" for the newest while its agent works or waits on you, "Earlier"
+  // for the rest, "Before" for steps from before the first turn Mimamori saw start.
+  function turnLabel(turn, index, agent) {
+    if (index === 0 && agent && (agent.state === 'working' || agent.state === 'needsYou')) return 'This turn';
+    return turn.startedAt == null ? 'Before' : 'Earlier';
+  }
+
+  // "12s", "failed after 3s", "needs you" or "running 40s": how a step ended, or that it hasn't.
+  function actionState(call, waitingCallID, now) {
+    if (call.finishedAt != null) {
+      var took = span(call.finishedAt - call.startedAt);
+      return call.failed ? { text: 'failed after ' + took, tone: 'failed' } : { text: took, tone: 'done' };
+    }
+    if (call.id === waitingCallID) return { text: 'needs you', tone: 'waiting' };
+    return { text: 'running ' + span(now - call.startedAt), tone: 'running' };
+  }
+
+  // The subagent that took a step, "Explore", or null for the agent itself.
+  function subagentOf(call, titles) {
+    if (!call.agentID) return null;
+    return (titles && titles[call.agentID]) || 'Subagent';
+  }
+
   return {
     ORDER: ORDER, LABELS: LABELS, GROUPS: GROUPS, VERBS: VERBS,
     capitalized: capitalized, duration: duration, stateOf: stateOf, repoColor: repoColor, counts: counts,
@@ -331,6 +365,7 @@ var MimamoriBoard = (function () {
     timeline: timeline, timelineText: timelineText, quietText: quietText, questionsToRead: questionsToRead,
     statusText: statusText, stepsText: stepsText, callsText: callsText, lastCallText: lastCallText,
     changesText: changesText, diffBlocks: diffBlocks, fileName: fileName, countdown: countdown,
-    autoAnswerText: autoAnswerText
+    autoAnswerText: autoAnswerText, stepCount: stepCount, actionsTitle: actionsTitle, turnLabel: turnLabel,
+    actionState: actionState, subagentOf: subagentOf
   };
 })();

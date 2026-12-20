@@ -36,6 +36,14 @@
   var detailed = stored('details', true) !== false;
   var folded = stored('folded', []);
   if (!Array.isArray(folded)) folded = [];
+  // The agent whose list of actions is open, by id; the last of it seen, for the title once it has
+  // gone; what the Mac sent for it; and where the list was scrolled to before it opened.
+  var opened = null;
+  var openedAgent = null;
+  var actions = null;
+  var listScroll = 0;
+  // Whether opening it added a step to the browser's history, for its Back to take back.
+  var pushed = false;
 
   // The Mac's clock minus the iPad's, so elapsed times don't drift with a wrong iPad clock.
   var clockOffset = 0;
@@ -146,7 +154,7 @@
     var data = latest;
     var agents = (data && data.agents) || [];
     var why = core.doubt(data, failures);
-    var key = JSON.stringify([agents, why, view, detailed, folded]);
+    var key = JSON.stringify([agents, why, view, detailed, folded, opened, actions]);
     if (key === drawnKey) return;
     drawnKey = key;
 
@@ -162,6 +170,7 @@
 
     var board = view === 'board';
     document.body.classList.toggle('view-agents', !board);
+    document.body.classList.toggle('view-actions', !board && opened != null);
     ui.showBoard.setAttribute('aria-pressed', board ? 'true' : 'false');
     ui.showAgents.setAttribute('aria-pressed', board ? 'false' : 'true');
     ui.details.hidden = board;
@@ -170,23 +179,31 @@
       ? 'Showing each agent\u2019s task, steps, files, subagents and commands. Press for one line per agent.'
       : 'Show each agent\u2019s task, steps, files, subagents and commands';
 
-    // A redraw replaces the group titles: keep the keyboard on the one it was on.
-    var focused = document.activeElement && document.activeElement.getAttribute('data-group');
+    // A redraw replaces the group titles and cards: keep the keyboard on the button it was on.
+    var focused = document.activeElement && document.activeElement.getAttribute('data-focus');
     ui.agents.textContent = '';
-    ui.list.textContent = '';
     if (board) {
+      ui.list.textContent = '';
       agents.forEach(function (a) { ui.agents.appendChild(card(a)); });
       ui.agents.className = 'agents' + (agents.length === 1 ? ' one' : '') + (why ? ' dim' : '');
-    } else {
-      window.MimamoriCards.draw(ui.list, agents, { detailed: detailed, folded: folded, now: macNow(), onToggle: fold });
+    } else if (opened != null) {
+      var agent = agents.filter(function (a) { return a.id === opened; })[0] || null;
+      if (agent) openedAgent = agent;
+      window.MimamoriCards.drawActions(ui.list, agent, actions,
+        { id: opened, last: openedAgent, now: macNow(), onBack: back });
       ui.list.className = 'list' + (why ? ' dim' : '');
-      var again = focused && ui.list.querySelector('[data-group="' + focused + '"]');
+    } else {
+      window.MimamoriCards.draw(ui.list, agents,
+        { detailed: detailed, folded: folded, now: macNow(), onToggle: fold, onOpen: openActions });
+      ui.list.className = 'list' + (why ? ' dim' : '');
+      var again = focused && ui.list.querySelector('[data-focus="' + focused + '"]');
       if (again) again.focus({ preventScroll: true });
     }
+    var listed = agents.length > 0 || opened != null;
     ui.agents.hidden = !board || !agents.length;
     ui.quiet.hidden = !board || agents.length > 0 || !data;
-    ui.list.hidden = board || !agents.length;
-    ui.empty.hidden = board || agents.length > 0 || !data;
+    ui.list.hidden = board || !listed;
+    ui.empty.hidden = board || listed || !data;
 
     var needed = counts.needsYou || 0;
     document.body.classList.toggle('attention', needed > 0 && !why);
@@ -218,6 +235,78 @@
     window.scrollTo(0, 0);
   }
 
+  // An agent's list of actions, from a tap on its card. It adds a step to the browser's history,
+  // so the browser's Back, a swipe back, or the page's own Back returns to the list where it was.
+  function openActions(id) {
+    listScroll = window.pageYOffset;
+    pushed = false;
+    try {
+      history.pushState({ agent: id }, '');
+      pushed = true;
+    } catch (e) {}
+    showActions(id);
+  }
+
+  function showActions(id) {
+    opened = id;
+    openedAgent = null;
+    actions = null;
+    draw();
+    window.scrollTo(0, 0);
+    var title = ui.list.querySelector('.a-nav-title');
+    if (title) title.focus({ preventScroll: true });
+    ask();
+  }
+
+  function back() {
+    if (pushed) history.back();
+    else closeActions();
+  }
+
+  function closeActions() {
+    var id = opened;
+    opened = null;
+    openedAgent = null;
+    actions = null;
+    pushed = false;
+    draw();
+    window.scrollTo(0, listScroll);
+    var button = ui.list.querySelector('[data-focus="open-' + id + '"]');
+    if (button) button.focus({ preventScroll: true });
+  }
+
+  // The list of actions, asked for when it opens and again at each change the Mac sends.
+  var asking = false;
+  var askAgain = false;
+  function ask() {
+    if (opened == null) return;
+    if (asking) { askAgain = true; return; }
+    asking = true;
+    askAgain = false;
+    var id = opened;
+    var controller = window.AbortController ? new AbortController() : null;
+    var abort = controller ? setTimeout(function () { controller.abort(); }, TIMEOUT_MS) : null;
+    fetch('actions/' + encodeURIComponent(id), { cache: 'no-store', signal: controller ? controller.signal : undefined })
+      .then(function (response) {
+        // Gone from the Mac: keep what it sent last.
+        if (response.status === 404) return null;
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return response.json();
+      })
+      .then(function (list) {
+        if (opened !== id) return;
+        if (list) actions = list;
+        else if (!actions) actions = { turns: [] };
+        draw();
+      })
+      .catch(function () {})
+      .then(function () {
+        if (abort) clearTimeout(abort);
+        asking = false;
+        if (askAgain) ask();
+      });
+  }
+
   // Folds the group numbered `n` away, or shows it again.
   function fold(n) {
     var at = folded.indexOf(n);
@@ -235,6 +324,24 @@
     draw();
   });
 
+  // The list is put back where it was by hand, not by the browser, which would scroll the list
+  // of actions instead.
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  window.addEventListener('popstate', function (event) {
+    var id = event.state && event.state.agent;
+    if (id && view === 'agents') {
+      if (id === opened) return;
+      listScroll = window.pageYOffset;
+      pushed = true;
+      showActions(id);
+    } else if (opened != null) {
+      closeActions();
+    }
+  });
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && opened != null) back();
+  });
+
   var timer = null;
   var inFlight = false;
   var source = null;
@@ -243,6 +350,7 @@
     failures = 0;
     if (typeof data.serverNow === 'number') clockOffset = data.serverNow - Date.now() / 1000;
     latest = data;
+    ask();
   }
 
   function later(next) {
@@ -305,7 +413,13 @@
   });
 
   setInterval(tick, 1000);
-  draw();
+  // A list of actions open when the page was reloaded opens again.
+  if (history.state && history.state.agent && view === 'agents') {
+    pushed = true;
+    showActions(history.state.agent);
+  } else {
+    draw();
+  }
   keepAwake();
   listen();
 })();

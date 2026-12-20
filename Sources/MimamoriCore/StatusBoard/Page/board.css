@@ -21,6 +21,8 @@
   --teal: #40c8e0; --cyan: #64d2ff; --blue: #0a84ff; --indigo: #5e5ce6; --purple: #bf5af2;
   --pink: #ff375f; --brown: #ac8e68;
 
+  --bar: rgba(12, 12, 15, 0.86);
+
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
   --pad: max(20px, env(safe-area-inset-left));
 }
@@ -34,6 +36,7 @@
     --text-2: #5c5c66;
     --text-3: #8e8e96;
     --chip: #e9e9ef;
+    --bar: rgba(242, 242, 247, 0.86);
     --needs: #f28a00;
     --needs-bg: rgba(255, 149, 0, 0.1);
     --working: #007aff;
@@ -332,7 +335,17 @@ body.view-agents .glow { display: none; }
 @keyframes beckon-screen { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .card.needsYou, .state .dot, .step.live .mark, body.attention .glow { animation: none !important; }
+  .card.needsYou, .state .dot, .step.live .mark, body.attention .glow, .spinner { animation: none !important; }
+}
+
+/* Read by screen readers, not shown. */
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 /* Switching views: the board, or the Agents view, with its Details switch */
@@ -593,6 +606,154 @@ body.view-agents .glow { display: none; }
 .q-mark { color: var(--text-3); }
 .q-note { font-size: 12px; color: var(--text-2); }
 .q-where { font-size: 12px; color: var(--text-2); }
+
+/* An agent's list of actions, from a tap on its card */
+body.view-actions .controls { display: none; }
+.acard.opens { cursor: pointer; }
+.a-open {
+  flex: none;
+  align-self: center;
+  width: 24px;
+  height: 24px;
+  margin: -4px -6px -4px -2px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-3);
+  font: 600 20px/24px -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.a-open::before { content: "\203A"; }
+.a-open:hover { background: var(--chip); color: var(--text); }
+
+/* Back and the title stay at the top as the steps scroll under them. */
+.a-nav {
+  position: -webkit-sticky;
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: -8px;
+  padding: 8px 0;
+  background: var(--bar);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+.a-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  padding: 6px 10px 6px 2px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--working);
+  font: 500 16px/1 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.a-back:hover { background: var(--chip); }
+.a-back-mark::before { content: "\2039"; font-size: 26px; line-height: 16px; }
+.a-nav-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  outline: none;
+}
+.a-note { display: flex; align-items: center; gap: 8px; margin: 12px 4px; font-size: 14px; color: var(--text-2); }
+.spinner {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--card-edge);
+  border-top-color: var(--text-2);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Turns, as the iPhone's sections: a heading, then their steps in one rounded box */
+.turn { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.list.dim .turn { opacity: 0.55; }
+.turn-head { display: flex; flex-direction: column; gap: 3px; padding: 0 4px; }
+.turn-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.turn-label { flex: 1; margin: 0; font: inherit; font-weight: 600; }
+.turn-time, .turn-count { flex: none; }
+.turn-prompt {
+  font-size: 14px;
+  white-space: pre-line;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.actions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--card-edge);
+  border-radius: 12px;
+  background: var(--card);
+  overflow: hidden;
+}
+.action { display: flex; align-items: flex-start; gap: 9px; padding: 8px 12px; border-top: 1px solid var(--card-edge); }
+.action:first-child { border-top: 0; }
+.action.none { font-size: 14px; color: var(--text-2); }
+.action .kind { align-self: flex-start; margin-top: 6px; }
+.action-words { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.action-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.action-tool { font-size: 14px; font-weight: 600; }
+.action-by {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(191, 90, 242, 0.14);
+  color: var(--purple);
+  font-size: 11px;
+  font-weight: 600;
+}
+.action-target {
+  font: 12px/1.35 var(--mono);
+  color: var(--text-2);
+  word-break: break-all;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.action-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex: none;
+  font-size: 12px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.action-state.done { color: var(--text-3); }
+.action-state.failed { color: var(--red); }
+.action-state.waiting { color: var(--needs); }
+.action-state.running { color: var(--working); }
 
 @media (max-width: 560px) {
   .top { flex-wrap: wrap; }

@@ -1,5 +1,6 @@
 // The Agents view: the agents in the iPhone's groups, each on the iPhone's card, detailed or
-// compact. board.js says when to draw; board-core.js works out what the card says.
+// compact, and an agent's list of actions from a tap on its card. board.js says when to draw;
+// board-core.js works out what they say.
 // Written for Safari 15: plain ES2017, no modules, no Array.at or structuredClone.
 var MimamoriCards = (function () {
   'use strict';
@@ -236,7 +237,8 @@ var MimamoriCards = (function () {
     add(panel, 'div', 'q-where', 'Answer it on the Mac or on your iPhone');
   }
 
-  function card(agent, detailed, now) {
+  // An agent's card. With `onOpen`, a tap on it, or on its › button, opens its list of actions.
+  function card(agent, detailed, now, onOpen) {
     var tint = tintOf(agent);
     var data = agent.card;
     var node = el('article', 'acard t-' + tint + (detailed ? ' detailed' : ''));
@@ -253,6 +255,7 @@ var MimamoriCards = (function () {
     if (steps) add(head, 'span', 'a-steps', steps);
     var timer = add(head, 'span', 'a-timer t-' + tint);
     live.push(function (now) { timer.textContent = timerText(agent, now); });
+    if (onOpen && agent.id) opens(node, head, agent, onOpen);
 
     var where = add(body, 'div', 'a-worktree');
     add(where, 'span', null, agent.worktree || '');
@@ -303,6 +306,23 @@ var MimamoriCards = (function () {
     return node;
   }
 
+  // The card opens the agent's list of actions: the › button for the keyboard and screen
+  // readers, anywhere else on the card for a finger, unless that was to select its text.
+  function opens(node, head, agent, onOpen) {
+    node.className += ' opens';
+    var button = add(head, 'button', 'a-open');
+    button.type = 'button';
+    button.setAttribute('data-focus', 'open-' + agent.id);
+    button.setAttribute('aria-label', 'Show the steps of ' + (agent.agent || 'the agent') + ' in ' + core.actionsTitle(agent));
+    button.title = 'Show every step this agent took';
+    button.addEventListener('click', function () { onOpen(agent.id); });
+    node.addEventListener('click', function (event) {
+      if (event.target.closest && event.target.closest('button, a')) return;
+      var selected = window.getSelection ? String(window.getSelection()) : '';
+      if (!selected) onOpen(agent.id);
+    });
+  }
+
   // "Needs you 2" on a tab of the group's colour; a press folds the group away.
   function groupHead(entry, folded, onToggle) {
     var group = entry.group;
@@ -310,6 +330,7 @@ var MimamoriCards = (function () {
     var button = el('button', 'group-head t-' + group.id);
     button.type = 'button';
     button.setAttribute('data-group', String(group.n));
+    button.setAttribute('data-focus', 'group-' + group.n);
     button.setAttribute('aria-expanded', folded ? 'false' : 'true');
     button.setAttribute('aria-label', group.title + ', ' + (count === 1 ? '1 agent' : count + ' agents'));
     button.title = folded ? 'Show these agents' : 'Fold these agents away';
@@ -333,8 +354,101 @@ var MimamoriCards = (function () {
       var section = add(container, 'section', 'group');
       section.appendChild(groupHead(entry, folded, options.onToggle));
       if (folded) return;
-      entry.agents.forEach(function (agent) { section.appendChild(card(agent, options.detailed, options.now)); });
+      entry.agents.forEach(function (agent) {
+        section.appendChild(card(agent, options.detailed, options.now, options.onOpen));
+      });
     });
+    tick(options.now);
+  }
+
+  // A time of day: a step's to the second, a turn's to the minute.
+  function clockTime(seconds, withSeconds) {
+    var parts = withSeconds ? { hour: 'numeric', minute: '2-digit', second: '2-digit' } : { hour: 'numeric', minute: '2-digit' };
+    return new Date(seconds * 1000).toLocaleTimeString([], parts);
+  }
+
+  // One step: its kind, its tool and the subagent that took it, what it acted on, when it started,
+  // and how long it took, or that it runs or waits on you.
+  function actionRow(call, actions, parent) {
+    var row = add(parent, 'li', 'action');
+    row.appendChild(kind(core.toolCategory(call.toolName)));
+    var words = add(row, 'div', 'action-words');
+    var head = add(words, 'div', 'action-head');
+    add(head, 'span', 'action-tool', call.toolName);
+    var by = core.subagentOf(call, actions.subagentTitles);
+    if (by) {
+      var tag = add(head, 'span', 'action-by');
+      add(tag, 'span', 'sr', 'by the ');
+      add(tag, 'span', null, by);
+      add(tag, 'span', 'sr', ' subagent');
+    }
+    if (call.summary) add(words, 'div', 'action-target', call.summary);
+    var side = add(row, 'div', 'action-side');
+    add(side, 'div', 'action-time', clockTime(call.startedAt, true));
+    var state = add(side, 'div', 'action-state');
+    function show(now) {
+      var said = core.actionState(call, actions.waitingCallID, now);
+      state.className = 'action-state ' + said.tone;
+      state.textContent = said.text;
+    }
+    // Only a running step's time moves.
+    if (call.finishedAt == null && call.id !== actions.waitingCallID) live.push(show);
+    else show(null);
+  }
+
+  // A turn: its heading, with the prompt that started it, and its steps, newest first.
+  function turnSection(turn, index, agent, actions, parent) {
+    var section = add(parent, 'section', 'turn');
+    var head = add(section, 'div', 'turn-head');
+    var line = add(head, 'div', 'turn-line');
+    add(line, 'h2', 'turn-label', core.turnLabel(turn, index, agent));
+    if (turn.startedAt != null) add(line, 'span', 'turn-time', clockTime(turn.startedAt, false));
+    add(line, 'span', 'turn-count', core.stepCount(turn.calls.length));
+    if (turn.prompt) add(head, 'div', 'turn-prompt', turn.prompt);
+    var list = add(section, 'ul', 'actions');
+    if (!turn.calls.length) add(list, 'li', 'action none', 'No steps yet.');
+    turn.calls.forEach(function (call) { actionRow(call, actions, list); });
+  }
+
+  // The bar over the list of actions: Back, and where the agent works.
+  function actionsBar(id, onBack) {
+    var nav = el('nav', 'a-nav');
+    nav.setAttribute('data-actions', id);
+    var back = add(nav, 'button', 'a-back');
+    back.type = 'button';
+    back.title = 'Back to all the agents';
+    back.setAttribute('aria-label', 'Back to Agents');
+    hidden(add(back, 'span', 'a-back-mark'));
+    add(back, 'span', null, 'Agents');
+    back.addEventListener('click', onBack);
+    var title = add(nav, 'h1', 'a-nav-title');
+    title.tabIndex = -1;
+    return nav;
+  }
+
+  // An agent's list of actions, as the iPhone's: its card, detailed, then every step of the turn
+  // under way, newest first, then the turns before it under their prompts. `agent` is null once it
+  // has left Mimamori's list, and `actions` until the Mac has sent them. The bar stays as it is
+  // between redraws, so the keyboard stays where it was.
+  function drawActions(container, agent, actions, options) {
+    live = [];
+    var nav = container.firstChild;
+    if (!nav || nav.getAttribute('data-actions') !== options.id) {
+      container.textContent = '';
+      nav = container.appendChild(actionsBar(options.id, options.onBack));
+    }
+    while (nav.nextSibling) container.removeChild(nav.nextSibling);
+    nav.querySelector('.a-nav-title').textContent = core.actionsTitle(agent || options.last);
+    if (agent) container.appendChild(card(agent, true, options.now, null));
+    else add(container, 'p', 'a-note', 'This agent has left Mimamori\u2019s list.');
+    if (actions) {
+      if (!actions.turns.length) add(container, 'p', 'a-note', 'No steps yet.');
+      actions.turns.forEach(function (turn, index) { turnSection(turn, index, agent, actions, container); });
+    } else if (agent) {
+      var asking = add(container, 'p', 'a-note');
+      hidden(add(asking, 'span', 'spinner'));
+      add(asking, 'span', null, 'Asking the Mac for its steps\u2026');
+    }
     tick(options.now);
   }
 
@@ -343,5 +457,5 @@ var MimamoriCards = (function () {
     for (var i = 0; i < live.length; i++) live[i](now);
   }
 
-  return { draw: draw, tick: tick };
+  return { draw: draw, drawActions: drawActions, tick: tick };
 })();

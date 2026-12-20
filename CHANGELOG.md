@@ -22,6 +22,10 @@ the ones the update window and the release page show, are in [docs/releases](doc
   wide one, and a switch at its top goes between them. The setting moves to **Settings ›
   Browser**, as **Show agents in a browser**; a board you already set up keeps its link
   ([#141](https://github.com/CocoaBeans/mimamori/pull/141)).
+- **An agent's steps in the browser**: tap a card on the browser page's Agents view for the
+  agent's list of actions, as on the iPhone: every step of the turn under way, newest first, with
+  the subagent that took it and how long it took, then the turns before it under their prompts.
+  **Back**, or the browser's own, returns to the list where you were.
 
 ## [1.8.0] - 2026-12-17
 

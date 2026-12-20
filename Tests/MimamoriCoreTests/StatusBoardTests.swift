@@ -468,6 +468,26 @@ struct StatusBoardPageTests {
         }
     }
 
+    @Test func readsTheActionsNames() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let call = AgentToolCall(id: "1", toolName: "Grep", summary: "TODO", filePath: nil, startedAt: now,
+                                 finishedAt: now, failed: true, agentID: "s")
+        let actions = AgentActions(worktreePath: "/repos/app", agent: "Claude",
+                                   turns: [.init(prompt: "Fix it", startedAt: now, calls: [call])],
+                                   waitingCallID: "1", subagentTitles: ["s": "Explore"])
+        let data = try StatusBoardActions(actions, key: "k").encoded()
+        let sent = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let turn = try #require((sent["turns"] as? [[String: Any]])?.first)
+        let step = try #require((turn["calls"] as? [[String: Any]])?.first)
+        let names = Set(sent.keys).union(turn.keys).union(step.keys)
+        let script = try scripts()
+        for name in ["turns", "waitingCallID", "subagentTitles", "prompt", "startedAt", "calls", "id", "toolName",
+                     "summary", "finishedAt", "failed", "agentID"] {
+            #expect(names.contains(name), "The Mac doesn't send \(name)")
+            #expect(script.contains(".\(name)"), "The page doesn't read \(name)")
+        }
+    }
+
     @Test func makesALinkWithTheMacsName() throws {
         let link = try #require(StatusBoardRoute.link(host: "studio.local", port: 8737, key: "AbCdEfGhIjKlMnOp"))
         #expect(link.absoluteString == "http://studio.local:8737/b/AbCdEfGhIjKlMnOp/")

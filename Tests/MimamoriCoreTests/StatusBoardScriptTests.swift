@@ -407,6 +407,63 @@ extension StatusBoardScriptTests {
         #expect((asked?.first?["options"] as? [[String: Any]])?.map { $0["label"] as? String } == ["main", "dev"])
     }
 
+    /// An agent's list of actions as the Mac sends it to the page, in `actions`, beside `data`.
+    private func actionsPage(_ agents: [AgentWidgetSnapshot.Agent], _ actions: AgentActions) throws -> JSContext {
+        let context = try page(agents)
+        let json = try StatusBoardActions(actions, key: "AbCdEfGhIjKlMnOp").encoded()
+        context.evaluateScript("""
+            var actions = \(String(decoding: json, as: UTF8.self));
+            var step = {};
+            actions.turns.forEach(function (turn) { turn.calls.forEach(function (call) { step[call.id] = call; }); });
+            """)
+        #expect(context.exception == nil)
+        return context
+    }
+
+    /// The words of AgentActionsView's headings and rows, worked out by the page.
+    @Test func wordsTheActionsAsTheIPhoneDoes() throws {
+        var explore = call("5", "Grep", from: -30, to: -29)
+        explore.agentID = "s1"
+        var unnamed = call("6", "Read", from: -20, to: -19)
+        unnamed.agentID = "s2"
+        let calls = [
+            call("1", "Edit", from: -100, to: -88), call("2", "Bash", from: -80, to: -77, failed: true),
+            call("3", "Bash", from: -40), call("4", "Read", from: -35), explore, unnamed,
+            call("7", "Glob", from: -200, to: -199), call("8", "Bash", from: -5_000, to: -1_200),
+        ]
+        let starts = [AgentActions.TurnStart(at: at(-300), prompt: "Fix it"), AgentActions.TurnStart(at: at(-120), prompt: "Test it")]
+        let actions = AgentActions(worktreePath: "/repos/app/main", agent: "Claude",
+                                   turns: AgentActions.turns(calls: calls, starts: starts), waitingCallID: "3",
+                                   subagentTitles: ["s1": "Explore"])
+        let context = try actionsPage([agent(.working, card: nil, path: "/a"), agent(.ready, card: nil, path: "/b")], actions)
+        func say(_ call: String) throws -> String? { try text("MimamoriBoard.\(call)", in: context) }
+
+        #expect(try say("turnLabel(actions.turns[0], 0, data.agents[0])") == "This turn")
+        #expect(try say("turnLabel(actions.turns[0], 0, data.agents[1])") == "Earlier")
+        #expect(try say("turnLabel(actions.turns[0], 0, null)") == "Earlier")
+        #expect(try say("turnLabel(actions.turns[1], 1, data.agents[0])") == "Earlier")
+        #expect(try say("turnLabel(actions.turns[2], 2, data.agents[0])") == "Before")
+        #expect(try say("stepCount(actions.turns[0].calls.length)") == "6 steps")
+        #expect(try say("stepCount(actions.turns[1].calls.length)") == "1 step")
+
+        func state(_ id: String) throws -> [String]? {
+            let said = try object("MimamoriBoard.actionState(step['\(id)'], actions.waitingCallID, now)", in: context)
+            guard let said = said as? [String: String], let text = said["text"], let tone = said["tone"] else { return nil }
+            return [text, tone]
+        }
+        #expect(try state("1") == ["12s", "done"])
+        #expect(try state("2") == ["failed after 3s", "failed"])
+        #expect(try state("3") == ["needs you", "waiting"])
+        #expect(try state("4") == ["running 35s", "running"])
+        #expect(try state("8") == ["1h 3m", "done"])
+
+        #expect(try say("subagentOf(step['5'], actions.subagentTitles)") == "Explore")
+        #expect(try say("subagentOf(step['6'], actions.subagentTitles)") == "Subagent")
+        #expect(try say("subagentOf(step['1'], actions.subagentTitles)") == nil)
+        #expect(try say("actionsTitle(data.agents[0])") == "app \u{203A} main")
+        #expect(try say("actionsTitle(null)") == "Actions")
+    }
+
     /// cards.js needs a page to run, but it must at least compile, and it draws with board-core.js.
     @Test func cardsScriptCompiles() throws {
         let context = try board()
