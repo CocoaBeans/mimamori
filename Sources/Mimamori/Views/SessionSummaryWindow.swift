@@ -274,11 +274,14 @@ struct MarkdownPreview: View {
     let markdown: String
     /// The summary's paragraphs are asides between its lists; Help's are its text.
     var dimsParagraphs = true
+    /// Help only: a line holding just `{legend}` draws the timeline's key.
+    var drawsLegend = false
 
     private enum Block {
         case title(String), heading(String), subheading(String)
         case bullet(String), note(String), paragraph(String)
         case code(String, diff: Bool)
+        case legend
         case gap
     }
 
@@ -291,7 +294,9 @@ struct MarkdownPreview: View {
                 if line == open.fence { inCode = nil } else { result.append(.code(line, diff: open.diff)) }
                 continue
             }
-            if line.hasPrefix("```") {
+            if drawsLegend, line == "{legend}" {
+                result.append(.legend)
+            } else if line.hasPrefix("```") {
                 let fence = String(line.prefix { $0 == "`" })
                 inCode = (fence, line.dropFirst(fence.count) == "diff")
             } else if line.hasPrefix("### ") {
@@ -348,6 +353,10 @@ struct MarkdownPreview: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 8)
                 .background(Color.secondary.opacity(0.08))
+        case .legend:
+            TimelineLegendView(showsMeanings: true)
+                .padding(.vertical, 4)
+                .padding(.leading, 12)
         case .gap:
             Color.clear.frame(height: 4)
         }

@@ -162,6 +162,11 @@ struct HelpTopic: Identifiable {
             - **Window › Agents** (⇧⌘A) shows every agent as a card: what it's doing and for how long, how long its turn and its session have run (on the iPhone's cards too), its task, its latest steps, and the files it touched this turn. **Go to agent** brings its terminal or app to the front, and **Keep on Top** keeps the window above the others.
             - Settings › Agents › Notifications can tell you when an agent needs permission, asks a question or finishes a turn.
 
+            ## Reading the timeline
+            Under each agent's status, a thin strip lays its turn's tool calls along time, from the turn's start to now (or to when it ended): one mark per call, as wide as the call ran. Gaps show the turn's rhythm, and a long empty stretch at the end an agent gone quiet. Hover over a card in the Agents window and click the key beside its strip for this key, with the turn's counts.
+            {legend}
+            Reads, searches and other steps share one grey; the step lines' symbols tell them apart.
+
             ## Answer permission requests
             When Claude Code asks permission for a tool call, **Allow** and **Deny** appear in the agent's banner, on its card in the Agents window and in the notification. Claude Code shows its own prompt at the same time and takes whichever answer comes first, so answer wherever you are. When Claude asks you questions, its options appear in their place: choose one for each question (or several, where it allows), or write your own, then **Answer**. **Dismiss** takes the buttons away without answering, to answer in the agent's own prompt. A deny rule in your Claude Code settings always wins.
 

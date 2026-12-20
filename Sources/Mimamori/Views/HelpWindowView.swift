@@ -43,7 +43,7 @@ struct HelpWindowView: View {
                     Text(topic.summary)
                         .foregroundStyle(.secondary)
                 }
-                MarkdownPreview(markdown: topic.markdown, dimsParagraphs: false)
+                MarkdownPreview(markdown: topic.markdown, dimsParagraphs: false, drawsLegend: true)
                 if !topic.actions.isEmpty {
                     HStack(spacing: 10) {
                         ForEach(topic.actions, id: \.self) { action in

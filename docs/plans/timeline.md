@@ -176,7 +176,7 @@ can't drift apart.
 | Questions | solid orange, speech bubble |
 | Running | the kind's colour, faded |
 | Waiting on you | orange outline, pulsing; without the pulse under Reduce Motion |
-| Failed | red, with a notch cut from its top edge where the mark is tall enough (the Timeline window, and the iPhone card's taller strip); red alone in the 6 pt strip |
+| Failed | red, with its top right corner cut off (a notch up to 4 pt, half the mark's height in the 6 pt strip) |
 | Snapshot, Start marker, Turn, Folded gap | ◆, ⚑, a shaded band, `⋯` (Timeline window only) |
 
 - **In the Timeline window:** a legend row under the tracks. Each kind shows its count for the
@@ -257,7 +257,7 @@ behaviour changes, and adds a CHANGELOG line under *Unreleased* with its PR link
 1. **The colour key, and states drawn apart.**
    - `TimelineLegend` and `TimelineLegendView`.
    - `TurnTimelineStrip` draws waiting as an outline that pulses (not under Reduce Motion), and
-     failed with a notch where it's tall enough.
+     failed with a notch.
    - The key button and popover on Agents window cards.
    - The Help section with `{legend}`.
    - `board-core.js` and `cards.js` draw waiting the same way, so the browser matches the

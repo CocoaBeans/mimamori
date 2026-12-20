@@ -350,6 +350,11 @@ struct AgentDashboardRow: View {
                                 .fixedSize()
                                 .help("No tool call for a while: the agent may be stuck, or thinking hard")
                         }
+                        // Kept in the row while hidden, so the strip doesn't shift when it appears.
+                        TimelineKeyButton(timeline: timeline)
+                            .opacity(hovering ? 1 : 0)
+                            .allowsHitTesting(hovering)
+                            .animation(.easeOut(duration: 0.12), value: hovering)
                     }
                     .padding(.vertical, 2)
                 }
@@ -625,5 +630,37 @@ private struct ChangeSummary: View {
         }
         .monospacedDigit()
         .fixedSize()
+    }
+}
+
+/// A small key beside a card's timeline strip: what its colours and shapes mean, with this turn's
+/// counts, in a popover.
+struct TimelineKeyButton: View {
+    let timeline: TurnTimeline
+    @State private var showing = false
+
+    var body: some View {
+        Button {
+            showing.toggle()
+        } label: {
+            Image(systemName: "info.circle")
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(.secondary)
+        .controlSize(.small)
+        .help("Timeline key: what the strip's colours and shapes mean")
+        .accessibilityLabel("Timeline key")
+        .popover(isPresented: $showing, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Timeline key")
+                    .font(.headline)
+                TimelineLegendView(timeline: timeline)
+                Text("Counts are for this turn. Hover over a line for what it means.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(12)
+            .frame(minWidth: 220)
+        }
     }
 }

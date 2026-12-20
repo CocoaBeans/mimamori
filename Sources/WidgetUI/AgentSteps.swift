@@ -33,9 +33,10 @@ extension AgentToolCategory {
     }
 }
 
-/// A turn's tool calls as marks along a thin strip, coloured by kind as the step lines are, a
-/// failed one red and one waiting on you orange: the turn's rhythm at a glance, and a long empty
-/// stretch at the end for an agent gone quiet.
+/// A turn's tool calls as marks along a thin strip, coloured by kind as the step lines are: the
+/// turn's rhythm at a glance, and a long empty stretch at the end for an agent gone quiet. A call
+/// waiting on you is an orange outline that pulses, so it can't be taken for a question, which is
+/// solid orange; a failed one is red with a notch (`TimelineLegendItem`).
 struct TurnTimelineStrip: View {
     let timeline: TurnTimeline
     var height: CGFloat = 6
@@ -44,13 +45,17 @@ struct TurnTimelineStrip: View {
         Canvas { context, size in
             context.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: size.height / 2),
                          with: .style(.quaternary))
-            for mark in timeline.marks {
-                // Wide enough to see, however short the call.
-                let width = min(size.width, max(3, mark.length * size.width))
-                let rect = CGRect(x: min(mark.start * size.width, size.width - width), y: 0, width: width, height: size.height)
-                let color = mark.failed ? Color.red : mark.waiting ? Color.orange : mark.category.color
-                context.fill(Path(roundedRect: rect, cornerRadius: min(2, size.height / 2)),
+            for mark in timeline.marks where !mark.waiting {
+                let rect = Self.rect(for: mark, in: size)
+                let color = mark.failed ? Color.red : mark.category.color
+                context.fill(mark.failed ? Self.notched(rect) : Path(roundedRect: rect, cornerRadius: min(2, size.height / 2)),
                              with: .color(mark.running ? color.opacity(0.6) : color))
+            }
+        }
+        // The outlines pulse on a layer of their own, so the marks under them aren't redrawn.
+        .overlay {
+            if timeline.marks.contains(where: \.waiting) {
+                WaitingOutlines(marks: timeline.marks.filter(\.waiting))
             }
         }
         .frame(height: height)
@@ -58,6 +63,54 @@ struct TurnTimelineStrip: View {
         .help(description)
         .accessibilityElement()
         .accessibilityLabel(description)
+    }
+
+    /// Wide enough to see, however short the call.
+    static func rect(for mark: TurnTimeline.Mark, in size: CGSize) -> CGRect {
+        let width = min(size.width, max(3, mark.length * size.width))
+        return CGRect(x: min(mark.start * size.width, size.width - width), y: 0, width: width, height: size.height)
+    }
+
+    /// A mark with its top right corner cut off: how a failed step looks.
+    static func notched(_ rect: CGRect) -> Path {
+        let cut = min(rect.height / 2, rect.width / 2, 4)
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX - cut, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + cut))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+
+    /// An orange outline over a faint orange fill: how a step waiting on you looks.
+    static func drawWaiting(_ rect: CGRect, in context: inout GraphicsContext) {
+        let line: CGFloat = 1.5
+        let shape = Path(roundedRect: rect.insetBy(dx: line / 2, dy: line / 2), cornerRadius: min(2, rect.height / 2))
+        context.fill(shape, with: .color(.orange.opacity(0.2)))
+        context.stroke(shape, with: .color(.orange), lineWidth: line)
+    }
+
+    /// The outlines of steps waiting on you, pulsing unless Reduce Motion is on. A view of its own
+    /// so the pulse starts afresh each time a step begins to wait.
+    private struct WaitingOutlines: View {
+        let marks: [TurnTimeline.Mark]
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @State private var dimmed = false
+
+        var body: some View {
+            Canvas { context, size in
+                for mark in marks {
+                    TurnTimelineStrip.drawWaiting(TurnTimelineStrip.rect(for: mark, in: size), in: &context)
+                }
+            }
+            .opacity(dimmed ? 0.35 : 1)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { dimmed = true }
+            }
+        }
     }
 
     /// "12 steps over 4m: 6 edits, 3 commands, 3 reads. Quiet for 1m."
