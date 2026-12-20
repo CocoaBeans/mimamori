@@ -38,6 +38,11 @@ the ones the update window and the release page show, are in [docs/releases](doc
 - **The iPhone's Settings, organized**: its switches sit in headed groups (Notify me when, In the
   background, Connection, Screen, and Help and About) with shorter explanations, and the app's
   version shows at the bottom ([#145](https://github.com/CocoaBeans/mimamori/pull/145)).
+- **Every agent step is saved**: `steps.jsonl`, beside the activity feed in
+  `~/Library/Application Support/Mimamori/`, keeps each tool call hooks report (its tool, what it
+  acted on, when and how it ended) and each turn's prompt, for the coming Timeline window. It's
+  kept as long as the activity, and clearing the feed clears it
+  ([#150](https://github.com/CocoaBeans/mimamori/pull/150)).
 
 ### Fixed
 
