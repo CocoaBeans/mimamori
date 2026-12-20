@@ -205,6 +205,8 @@ struct WorktreeTimelineView: View {
 
     private func rebuild() {
         history = TimelineHistory(lines: lines, live: liveCalls, snapshots: session.snapshots)
+        // What just came in may be dated after the clock, which moves on only now and then.
+        now = max(now, Date())
     }
 
     /// Once a second: the calls still open, the clock, and the playhead while it follows now.

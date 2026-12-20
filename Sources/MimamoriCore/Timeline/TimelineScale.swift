@@ -27,7 +27,12 @@ public struct TimelineScale: Sendable, Equatable {
         self.start = start
         self.end = max(end, start)
         self.pointsPerSecond = max(pointsPerSecond, 1e-9)
-        let spans = Self.merge(busy.map { max($0.lowerBound, start)...min(max($0.upperBound, start), self.end) })
+        // Kept between start and end at both ends: something can come in dated after the end,
+        // which moves on only as the window's clock does.
+        let spans = Self.merge(busy.map { range in
+            let lower = min(max(range.lowerBound, start), self.end)
+            return lower...min(max(range.upperBound, lower), self.end)
+        })
         var x = 0.0
         var cursor = start
         func add(_ from: Date, _ to: Date, folded: Bool) {

@@ -141,6 +141,16 @@ struct TimelineScaleTests {
         let scale = TimelineScale(start: at(0), end: at(700), busy: [at(0)...at(10), at(500)...at(700)], pointsPerSecond: 1)
         #expect(scale.folds.isEmpty && scale.totalWidth == 700)
     }
+
+    /// The window's clock moves on once a second, so a step or snapshot can come in dated just
+    /// after it. The scale ends at its end all the same.
+    @Test func somethingAfterTheEndIsDrawnAtTheEnd() {
+        let busy = [at(0)...at(100), at(1_800)...at(1_801), at(2_000)...at(2_000)]
+        let scale = TimelineScale(start: at(0), end: at(1_000), busy: busy, pointsPerSecond: 1)
+        #expect(scale.folds.count == 1)
+        #expect(scale.totalWidth == 100 + TimelineScale.foldWidth)
+        #expect(scale.x(for: at(1_800)) == scale.totalWidth)
+    }
 }
 
 @Suite("Timeline playhead")
