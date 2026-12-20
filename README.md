@@ -533,8 +533,7 @@ The [roadmap](ROADMAP.md) lists what is planned. The larger pieces have plans of
 - A Live Activity for the App Store version of the iPhone companion ([iphone-companion.md](docs/plans/iphone-companion.md)). Builds of your own have it already; notifications while the app is closed come through iCloud.
 - Sending review notes to the agent, which picks them up through its hooks, rather than copying them as a prompt ([review-notes.md](docs/plans/review-notes.md)).
 - A history of agent sessions per worktree: what each was asked, what it changed, and a command to resume it ([session-history.md](docs/plans/session-history.md)).
-
-An idea not planned yet: a timeline scrubber across snapshots.
+- A Timeline window per worktree: every agent's steps and the worktree's snapshots along time, with a playhead to drag back to any moment and see the step and the files as they were then, and a key to the timeline's colours ([timeline.md](docs/plans/timeline.md)).
 
 ## Contributing
 

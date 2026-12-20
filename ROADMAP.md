@@ -121,5 +121,8 @@ state, never on a loop.
 - [ ] A history of agent sessions per worktree: what each was asked, what it changed, its notes
       and pull request, with a command to resume it or a prompt to hand it on
       ([docs/plans/session-history.md](docs/plans/session-history.md)).
+- [ ] A Timeline window per worktree: every agent's steps and the snapshots along time, a
+      playhead to drag back to any moment, the step and the files as they were then, and a key to
+      what the colours mean ([docs/plans/timeline.md](docs/plans/timeline.md)).
 
 - Paid "supporter" build or team features, if there is demand after release.
