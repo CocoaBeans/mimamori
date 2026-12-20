@@ -2,12 +2,12 @@ import SwiftUI
 import MimamoriCore
 
 /// A changed image's two versions side by side: what the baseline had, and what the working tree
-/// (or a commit) has now. Shown in place of the text diff, which git can't make for an image.
+/// (or a commit, or a snapshot) has now. Shown in place of the text diff, which git can't make for an image.
 struct ImageDiffView: View {
     let session: WorktreeSession
     let change: FileChange
-    /// Shows the change as one commit made it, rather than in the working tree.
-    var commit: CommitRecord? = nil
+    /// The working tree, or history: a commit or a snapshot, whose new side is a stored blob.
+    var source: DiffSource = .workingTree
 
     @State private var sides: ImageSides?
     @State private var errorText: String?
@@ -28,7 +28,7 @@ struct ImageDiffView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .task(id: "\(commit?.oid ?? "")|\(change.contentKey)") { await load() }
+        .task(id: "\(source.key)|\(change.contentKey)") { await load() }
     }
 
     private func load() async {
@@ -39,7 +39,7 @@ struct ImageDiffView: View {
         // nothing: the detached decode runs on regardless, and finishing late it would put the
         // images it decoded under the newer file's header.
         do {
-            let found = try await session.versions(of: change, inCommit: commit != nil)
+            let found = try await session.versions(of: change, inCommit: !source.isWorkingTree)
             guard !Task.isCancelled else { return }
             guard let versions = found else {
                 errorText = "The worktree isn't ready yet."

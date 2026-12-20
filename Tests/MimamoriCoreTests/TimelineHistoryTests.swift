@@ -142,3 +142,76 @@ struct TimelineScaleTests {
         #expect(scale.folds.isEmpty && scale.totalWidth == 700)
     }
 }
+
+@Suite("Timeline playhead")
+struct TimelinePlayheadTests {
+    private let start = Date(timeIntervalSince1970: 1_800_000_000)
+    private func at(_ seconds: TimeInterval) -> Date { start.addingTimeInterval(seconds) }
+
+    private func step(_ id: String, _ tool: String, from: TimeInterval, to: TimeInterval) -> StepLogLine {
+        StepLogLine(step: StepRecord(worktree: "/w", sessionID: "s1", agent: "claude", agentID: nil, callID: id, tool: tool,
+                                     summary: nil, path: nil, startedAt: at(from), finishedAt: at(to), outcome: .finished))
+    }
+
+    private func snapshot(_ name: String, at seconds: TimeInterval, step: String? = nil, start: Bool = false,
+                          parent: String? = "head1") -> SnapshotRecord {
+        SnapshotRecord(id: "refs/monitor/w/snapshots/\(name)", commitOID: "c-\(name)", treeOID: "t-\(name)", date: at(seconds),
+                       isStart: start, stepID: step, parentOID: parent)
+    }
+
+    private var history: TimelineHistory {
+        TimelineHistory(lines: [step("e1", "Edit", from: 10, to: 12), step("r1", "Read", from: 20, to: 21),
+                                step("e2", "Edit", from: 30, to: 31)],
+                        snapshots: [snapshot("s3", at: 31.6, step: "e2"), snapshot("s1", at: 5, start: true),
+                                    snapshot("s2", at: 12.5, step: "e1")])
+    }
+
+    @Test func anEditShowsTheSnapshotTakenAfterIt() throws {
+        // On the edit itself, before its snapshot was even taken.
+        let files = try #require(history.files(at: at(11), now: at(100)))
+        #expect(files.snapshot.id.hasSuffix("s2") && files.afterStep)
+    }
+
+    @Test func elsewhereTheLatestSnapshotBefore() throws {
+        let between = try #require(history.files(at: at(20.5), now: at(100)))
+        #expect(between.snapshot.id.hasSuffix("s2") && !between.afterStep)
+        #expect(history.files(at: at(2), now: at(100)) == nil)
+        #expect(history.snapshots.map(\.commitOID) == ["c-s1", "c-s2", "c-s3"])
+    }
+
+    @Test func whatChangedHereComparesWithTheSnapshotBefore() {
+        let snapshots = history.snapshots
+        #expect(history.comparison(for: snapshots[2], compare: .changedHere, branchPoint: nil) == TimelineComparison(from: "c-s2", to: "c-s3"))
+        // The first is compared with HEAD when it was taken.
+        #expect(history.comparison(for: snapshots[0], compare: .changedHere, branchPoint: nil) == TimelineComparison(from: "head1", to: "c-s1"))
+    }
+
+    @Test func upToHereComparesWithTheBaselineChosen() {
+        let last = history.snapshots[2]
+        #expect(history.comparison(for: last, compare: .upToHere(.uncommittedThen), branchPoint: nil).from == "head1")
+        #expect(history.comparison(for: last, compare: .upToHere(.sinceStart), branchPoint: nil).from == "c-s1")
+        #expect(history.comparison(for: last, compare: .upToHere(.sinceBranchPoint), branchPoint: "base").from == "base")
+        #expect(history.comparison(for: last, compare: .upToHere(.sinceBranchPoint), branchPoint: nil).unavailableReason != nil)
+        // A start marker set later can't be the baseline of an earlier snapshot.
+        let later = TimelineHistory(lines: [], snapshots: [snapshot("a", at: 1), snapshot("b", at: 9, start: true)])
+        let comparison = later.comparison(for: later.snapshots[0], compare: .upToHere(.sinceStart), branchPoint: nil)
+        #expect(comparison.from == nil && comparison.unavailableReason != nil)
+    }
+
+    @Test func snapshotsCountAndKeepTheirMomentsUnfolded() {
+        let history = history
+        let counts = history.counts(in: at(0)...at(40), now: at(40))
+        #expect(counts[.snapshot] == 2 && counts[.start] == 1)
+        #expect(history.start == at(5))
+        #expect(history.snap(at(12.4), within: 0.2) == at(12.5))
+        #expect(history.snapshot(after: at(12.5))?.commitOID == "c-s3" && history.snapshot(before: at(12.5))?.commitOID == "c-s1")
+        let alone = TimelineHistory(lines: [], snapshots: [snapshot("x", at: 0)])
+        #expect(!alone.isEmpty && alone.busy(now: at(1)) == [at(0)...at(0)])
+    }
+
+    @Test func baselinesFollowTheMainWindow() {
+        #expect(TimelineBaseline(matching: .head) == .uncommittedThen)
+        #expect(TimelineBaseline(matching: .start) == .sinceStart)
+        #expect(TimelineBaseline(matching: .branchPoint) == .sinceBranchPoint)
+    }
+}

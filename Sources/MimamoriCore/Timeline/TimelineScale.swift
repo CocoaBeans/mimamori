@@ -117,9 +117,10 @@ extension TimelineHistory {
         turns.first { $0.startedAt > date.addingTimeInterval(0.001) }
     }
 
-    /// The step start nearest `date` within `tolerance` seconds, to snap a dragged playhead to.
+    /// The step start or snapshot nearest `date` within `tolerance` seconds, to snap a dragged
+    /// playhead to.
     public func snap(_ date: Date, within tolerance: TimeInterval) -> Date {
-        let nearest = steps.map(\.startedAt).min { abs($0.timeIntervalSince(date)) < abs($1.timeIntervalSince(date)) }
+        let nearest = (steps.map(\.startedAt) + snapshots.map(\.date)).min { abs($0.timeIntervalSince(date)) < abs($1.timeIntervalSince(date)) }
         guard let nearest, abs(nearest.timeIntervalSince(date)) <= tolerance else { return date }
         return nearest
     }
@@ -131,6 +132,9 @@ extension TimelineHistory {
             counts[.kind(step.category), default: 0] += 1
             if step.waiting { counts[.waiting, default: 0] += 1 } else if step.isRunning { counts[.running, default: 0] += 1 }
             if step.didFail { counts[.failed, default: 0] += 1 }
+        }
+        for snapshot in snapshots where range.contains(snapshot.date) {
+            counts[snapshot.isStart ? .start : .snapshot, default: 0] += 1
         }
         let turnsInView = turns.filter { $0.startedAt <= range.upperBound && $0.end(now: now) >= range.lowerBound }.count
         if turnsInView > 0 { counts[.turn] = turnsInView }

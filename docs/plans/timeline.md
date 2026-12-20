@@ -126,7 +126,7 @@ ago?") with the turn timeline strip built since.
 - **Zoom** runs from a few seconds to the whole history. Pinch and ⌘-scroll zoom around the
   pointer, and plain scroll pans.
 - **Folded gaps.** A stretch with no step and no snapshot longer than 10 minutes folds into a
-  24 pt break marked `⋯ 2h 14m`. Clicking the break unfolds it. Overnight idle doesn't squash
+  36 pt break marked `⋯` over `2h 14m`. Clicking the break unfolds it. Overnight idle doesn't squash
   the day's work into slivers.
 - **Live.** The window opens on the latest turn with the playhead at now, following new steps as
   they come. Moving the playhead turns Live off, and End or the Live button turns it back on.

@@ -15,6 +15,10 @@ struct TimelineRows {
     var rows: [Row] = []
     /// Each lane's full extent, its own row and its subagents', for its turn bands.
     var laneSpans: [String: ClosedRange<CGFloat>] = [:]
+    /// The snapshots' row, under the lanes, when there are any.
+    var snapshots: Row?
+    /// Everything, ruler included.
+    var height: CGFloat = 0
 
     init(history: TimelineHistory) {
         var y = TimelineMetrics.rulerHeight + 6
@@ -29,6 +33,11 @@ struct TimelineRows {
             laneSpans[lane.id] = top...y
             y += TimelineMetrics.laneGap
         }
+        if !history.snapshots.isEmpty {
+            snapshots = Row(laneID: "snapshots", subagent: nil, y: y, height: TimelineMetrics.snapshotHeight)
+            y += TimelineMetrics.snapshotHeight + TimelineMetrics.laneGap
+        }
+        height = max(y, 120)
     }
 
     func row(for step: TimelineStep) -> Row? {
@@ -50,6 +59,8 @@ struct TimelineTracks: View {
     /// The tracks' left edge, in the scale's points.
     let leftX: Double
     let playhead: Date
+    /// The snapshot whose files the window shows, drawn in the accent colour.
+    var currentSnapshot: String? = nil
     /// The lanes are taller than the window: scrolling up and down moves through them, not along.
     var scrollsVertically = false
     var onScrub: (Date) -> Void
@@ -58,7 +69,10 @@ struct TimelineTracks: View {
     var onZoom: (Double, Double) -> Void
     var onStep: (Bool) -> Void
     var onTurn: (Bool) -> Void
+    var onSnapshot: (Bool) -> Void = { _ in }
 
+    /// The step under the pointer, or the step of the snapshot under it: the two are drawn tied.
+    @State private var tiedStep: String?
     @State private var hovering = false
     @State private var scrollMonitor: Any?
     @State private var pinchScale: CGFloat = 1
@@ -72,6 +86,9 @@ struct TimelineTracks: View {
             GeometryReader { proxy in
                 ZStack(alignment: .topLeading) {
                     Canvas { context, size in draw(in: &context, size: size, rows: rows) }
+                        .onContinuousHover { phase in
+                            if case .active(let point) = phase { tiedStep = tie(at: point, rows: rows) } else { tiedStep = nil }
+                        }
                     TimelineWaitingLayer(history: history, scale: scale, leftX: leftX, rows: rows, now: now)
                 }
                 .contentShape(Rectangle())
@@ -93,7 +110,13 @@ struct TimelineTracks: View {
         .focused($focused)
         .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
             let forward = press.key == .rightArrow
-            press.modifiers.contains(.shift) ? onTurn(forward) : onStep(forward)
+            if press.modifiers.contains(.shift) {
+                onTurn(forward)
+            } else if press.modifiers.contains(.option) {
+                onSnapshot(forward)
+            } else {
+                onStep(forward)
+            }
             return .handled
         }
         .onAppear { focused = true }
@@ -137,6 +160,13 @@ struct TimelineTracks: View {
                             .help("A subagent this agent started; its steps run along this row")
                     }
                 }
+            }
+            if let row = rows.snapshots {
+                Label("Snapshots", systemImage: "camera")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .offset(x: 10, y: row.y)
+                    .help("The worktree's snapshots: ◆ for each, ⚑ for the start marker. One taken after an edit is tied to it: point at either to see the other")
             }
         }
     }
@@ -229,7 +259,60 @@ struct TimelineTracks: View {
                 context.draw(symbol, in: CGRect(x: rect.minX + 2, y: rect.midY - 5, width: 10, height: 10))
             }
         }
+        if let row = rows.snapshots {
+            drawSnapshots(in: &context, row: row, size: size, visibleStart: visibleStart, visibleEnd: visibleEnd, x: x)
+            drawTie(in: &context, rows: rows, snapshotRow: row, x: x)
+        }
         drawPlayhead(in: &context, size: size, x: x(playhead))
+    }
+
+    private func drawSnapshots(in context: inout GraphicsContext, row: TimelineRows.Row, size: CGSize,
+                               visibleStart: Date, visibleEnd: Date, x: (Date) -> CGFloat) {
+        let band = CGRect(x: 0, y: row.y, width: size.width, height: row.height)
+        context.fill(Path(roundedRect: band, cornerRadius: 3), with: .color(Color.secondary.opacity(0.05)))
+        for snapshot in history.snapshots where snapshot.date >= visibleStart && snapshot.date <= visibleEnd {
+            let center = CGPoint(x: x(snapshot.date), y: row.y + row.height / 2)
+            if snapshot.isStart {
+                TimelineLegendSwatch.drawStart(at: center, size: 11, in: &context)
+            } else {
+                let current = snapshot.id == currentSnapshot
+                let color = current ? Color.accentColor : TimelineLegendSwatch.snapshotColor
+                context.fill(TimelineLegendSwatch.diamond(at: center, size: current ? 11 : 9), with: .color(color))
+            }
+        }
+    }
+
+    /// A ring round the step under the pointer and its snapshot, and a line between them.
+    private func drawTie(in context: inout GraphicsContext, rows: TimelineRows, snapshotRow: TimelineRows.Row,
+                         x: (Date) -> CGFloat) {
+        guard let tiedStep, let step = history.steps.first(where: { $0.id == tiedStep }), let row = rows.row(for: step),
+              let snapshot = history.snapshot(after: tiedStep) else { return }
+        let rect = Self.rect(for: step, row: row, now: now, x: x).insetBy(dx: -2, dy: -2)
+        let center = CGPoint(x: x(snapshot.date), y: snapshotRow.y + snapshotRow.height / 2)
+        let ring = Path(ellipseIn: CGRect(x: center.x - 8, y: center.y - 8, width: 16, height: 16))
+        var link = Path()
+        link.move(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        link.addLine(to: CGPoint(x: center.x, y: center.y - 8))
+        let style = GraphicsContext.Shading.color(Color.accentColor)
+        context.stroke(Path(roundedRect: rect, cornerRadius: 3), with: style, lineWidth: 1.5)
+        context.stroke(ring, with: style, lineWidth: 1.5)
+        context.stroke(link, with: style, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+    }
+
+    /// The step id under `point`, or that of the snapshot there, when the two are tied.
+    private func tie(at point: CGPoint, rows: TimelineRows) -> String? {
+        let at = scale.date(at: leftX + Double(point.x))
+        if let row = rows.snapshots, point.y >= row.y, point.y <= row.y + row.height {
+            let tolerance = 6 / scale.pointsPerSecond
+            let near = history.snapshots.filter { $0.stepID != nil && abs($0.date.timeIntervalSince(at)) <= tolerance }
+            return near.min { abs($0.date.timeIntervalSince(at)) < abs($1.date.timeIntervalSince(at)) }?.stepID
+        }
+        guard let row = rows.rows.first(where: { point.y >= $0.y && point.y <= $0.y + $0.height }) else { return nil }
+        let step = history.steps.last {
+            $0.laneID == row.laneID && $0.agentID == row.subagent && $0.startedAt <= at && at <= $0.end(now: now)
+        }
+        guard let step, history.snapshot(after: step.id) != nil else { return nil }
+        return step.id
     }
 
     static func rect(for step: TimelineStep, row: TimelineRows.Row, now: Date, x: (Date) -> CGFloat) -> CGRect {
@@ -418,9 +501,9 @@ struct TimelineStepPane: View {
         let step = history.step(at: playhead, now: now)
         let laneID = step?.laneID ?? history.step(before: playhead)?.laneID
         let turn = laneID.flatMap { history.turn(in: $0, at: playhead, now: now) }
-        HStack(alignment: .top, spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             details(step)
-                .frame(width: 320, alignment: .topLeading)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
                 .padding(12)
             Divider()
             turnSteps(turn, current: step)

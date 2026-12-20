@@ -37,6 +37,7 @@ enum TimelineMetrics {
     static let laneHeight: CGFloat = 22
     static let subagentHeight: CGFloat = 12
     static let laneGap: CGFloat = 10
+    static let snapshotHeight: CGFloat = 16
     static let overviewHeight: CGFloat = 30
     /// The most zoomed in: 200 points a second.
     static let maxPointsPerSecond = 200.0
@@ -58,54 +59,36 @@ struct WorktreeTimelineView: View {
     @State private var live = true
     @State private var unfolded: Set<Date> = []
     @State private var tracksWidth: CGFloat = 800
+    @State private var compare = TimelineCompare.changedHere
+    @State private var baseline = TimelineBaseline.uncommittedThen
 
     private var worktree: String { session.id }
 
     var body: some View {
-        VStack(spacing: 0) {
+        Group {
             if loaded && history.isEmpty {
-                ContentUnavailableView("No Agent Steps Yet", systemImage: "point.topleft.down.to.point.bottomright.curvepath",
-                                       description: Text("Steps appear here as agents with hooks work in this worktree. Mimamori keeps them as long as the activity feed."))
+                ContentUnavailableView("Nothing on the Timeline Yet", systemImage: "point.topleft.down.to.point.bottomright.curvepath",
+                                       description: Text("Steps appear here as agents with hooks work in this worktree, and snapshots as Mimamori takes them. Steps are kept as long as the activity feed."))
             } else {
-                TimelineOverview(history: history, scale: overviewScale, now: now, visible: visibleRange, playhead: playhead,
-                                 onPan: { date in pan(toCenter: date) })
-                    .frame(height: TimelineMetrics.overviewHeight)
-                    .padding(.horizontal, 12)
-                    .padding(.top, 8)
-                Divider().padding(.top, 8)
-                // Many sessions make many lanes: past the space there is, they scroll up and down.
-                GeometryReader { proxy in
-                    let overflows = tracksHeight > proxy.size.height
-                    ScrollView(.vertical) {
-                        TimelineTracks(history: history, scale: scale, now: now, leftX: leftX, playhead: playhead,
-                                       scrollsVertically: overflows,
-                                       onScrub: { date in scrub(to: date) },
-                                       onUnfold: { start in unfolded.insert(start) },
-                                       onPan: { delta in panBy(delta) },
-                                       onZoom: { factor, x in zoom(by: factor, around: x) },
-                                       onStep: { forward in stepPlayhead(forward: forward) },
-                                       onTurn: { forward in turnPlayhead(forward: forward) })
-                            .frame(height: max(tracksHeight, proxy.size.height))
+                VSplitView {
+                    tracksArea
+                        .frame(minHeight: min(tracksHeight, 160) + 90, idealHeight: tracksHeight + 90)
+                    HSplitView {
+                        TimelineStepPane(history: history, playhead: playhead, now: now, onSelect: { step in
+                            live = false
+                            playhead = step.startedAt
+                            keepInView(step.startedAt)
+                        })
+                        .frame(minWidth: 240, idealWidth: 300, maxWidth: 420)
+                        TimelineFilesPane(session: session, history: history, files: files,
+                                          compare: $compare, baseline: $baseline)
+                            .frame(minWidth: 420)
                     }
-                    .scrollDisabled(!overflows)
-                    .onAppear { tracksWidth = proxy.size.width - TimelineMetrics.labelWidth }
-                    .onChange(of: proxy.size.width) { _, width in tracksWidth = width - TimelineMetrics.labelWidth }
+                    .frame(minHeight: 220, idealHeight: 320)
                 }
-                .frame(minHeight: min(tracksHeight, 160), idealHeight: tracksHeight)
-                Divider()
-                TimelineLegendRow(counts: history.counts(in: visibleRange, now: now))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                Divider()
-                TimelineStepPane(history: history, playhead: playhead, now: now, onSelect: { step in
-                    live = false
-                    playhead = step.startedAt
-                    keepInView(step.startedAt)
-                })
-                .frame(minHeight: 180)
             }
         }
-        .frame(minWidth: 760, minHeight: 520)
+        .frame(minWidth: 760, minHeight: 560)
         .toolbar { toolbar }
         .task { await load() }
         .task { await tick() }
@@ -113,21 +96,55 @@ struct WorktreeTimelineView: View {
             lines = merged(lines, model.timelineLines[worktree] ?? [])
             rebuild()
         }
+        .onChange(of: session.snapshots) { _, _ in rebuild() }
         .onChange(of: model.timelineFocus[worktree]) { _, focus in
             if let focus { show(focus) }
         }
         .onDisappear { model.timelineClosed(worktree) }
     }
 
+    /// The overview, the tracks and the key.
+    private var tracksArea: some View {
+        VStack(spacing: 0) {
+            TimelineOverview(history: history, scale: overviewScale, now: now, visible: visibleRange, playhead: playhead,
+                             onPan: { date in pan(toCenter: date) })
+                .frame(height: TimelineMetrics.overviewHeight)
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
+            Divider().padding(.top, 8)
+            // Many sessions make many lanes: past the space there is, they scroll up and down.
+            GeometryReader { proxy in
+                let overflows = tracksHeight > proxy.size.height
+                ScrollView(.vertical) {
+                    TimelineTracks(history: history, scale: scale, now: now, leftX: leftX, playhead: playhead,
+                                   currentSnapshot: files?.snapshot.id,
+                                   scrollsVertically: overflows,
+                                   onScrub: { date in scrub(to: date) },
+                                   onUnfold: { start in unfolded.insert(start) },
+                                   onPan: { delta in panBy(delta) },
+                                   onZoom: { factor, x in zoom(by: factor, around: x) },
+                                   onStep: { forward in stepPlayhead(forward: forward) },
+                                   onTurn: { forward in turnPlayhead(forward: forward) },
+                                   onSnapshot: { forward in snapshotPlayhead(forward: forward) })
+                        .frame(height: max(tracksHeight, proxy.size.height))
+                }
+                .scrollDisabled(!overflows)
+                .onAppear { tracksWidth = proxy.size.width - TimelineMetrics.labelWidth }
+                .onChange(of: proxy.size.width) { _, width in tracksWidth = width - TimelineMetrics.labelWidth }
+            }
+            Divider()
+            TimelineLegendRow(counts: history.counts(in: visibleRange, now: now))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+        }
+    }
+
+    /// The snapshot whose files go with the playhead.
+    private var files: TimelineFiles? { history.files(at: playhead, now: now) }
+
     // MARK: Scale
 
-    private var tracksHeight: CGFloat {
-        var height = TimelineMetrics.rulerHeight + 8
-        for lane in history.lanes {
-            height += TimelineMetrics.laneHeight + CGFloat(lane.subagents.count) * TimelineMetrics.subagentHeight + TimelineMetrics.laneGap
-        }
-        return max(height, 120)
-    }
+    private var tracksHeight: CGFloat { TimelineRows(history: history).height }
 
     private var historyStart: Date { history.start ?? now.addingTimeInterval(-60) }
 
@@ -156,6 +173,7 @@ struct WorktreeTimelineView: View {
 
     private func load() async {
         model.timelineOpened(worktree)
+        baseline = TimelineBaseline(matching: session.baseline)
         let disk = await model.loadTimelineLines(for: worktree)
         lines = merged(disk, model.timelineLines[worktree] ?? [])
         liveCalls = model.agentHub.liveCalls(in: worktree)
@@ -184,7 +202,7 @@ struct WorktreeTimelineView: View {
     }
 
     private func rebuild() {
-        history = TimelineHistory(lines: lines, live: liveCalls)
+        history = TimelineHistory(lines: lines, live: liveCalls, snapshots: session.snapshots)
     }
 
     /// Once a second: the clock, the calls still open, and the playhead while it follows now.
@@ -228,6 +246,14 @@ struct WorktreeTimelineView: View {
         live = false
         playhead = turn.startedAt
         fit(turn.startedAt, turn.end(now: now))
+    }
+
+    private func snapshotPlayhead(forward: Bool) {
+        let snapshot = forward ? history.snapshot(after: playhead) : history.snapshot(before: playhead)
+        guard let snapshot else { return }
+        live = false
+        playhead = snapshot.date
+        keepInView(snapshot.date)
     }
 
     private func goLive() {
@@ -314,10 +340,10 @@ struct WorktreeTimelineView: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .navigation) {
             Button { stepPlayhead(forward: false) } label: { Label("Previous Step", systemImage: "chevron.left") }
-                .help("Previous step (←); previous turn with ⇧←")
+                .help("Previous step (←); previous turn with ⇧←, previous snapshot with ⌥←")
                 .accessibilityLabel("Previous step")
             Button { stepPlayhead(forward: true) } label: { Label("Next Step", systemImage: "chevron.right") }
-                .help("Next step (→); next turn with ⇧→")
+                .help("Next step (→); next turn with ⇧→, next snapshot with ⌥→")
                 .accessibilityLabel("Next step")
         }
         ToolbarItemGroup {

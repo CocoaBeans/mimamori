@@ -360,10 +360,21 @@ public actor WorktreeInspector {
     /// The files a commit changed against its first parent (an empty tree for the first commit),
     /// with the same flags a working-tree change gets, except for file size.
     public func changes(in commit: CommitRecord) async throws -> [FileChange] {
-        if let cached = commitChangesCache[commit.oid] { return cached }
-        let parent = try await parentTreeish(of: commit)
-        async let rawTask = git.treeRawDiff(from: parent, to: commit.oid, in: worktree)
-        async let numstatTask = git.treeNumstat(from: parent, to: commit.oid, in: worktree)
+        try await changes(from: try await parentTreeish(of: commit), to: commit.oid)
+    }
+
+    /// A file's diff in a commit, against the commit's first parent.
+    public func diff(for change: FileChange, in commit: CommitRecord) async throws -> FileDiff? {
+        try await diff(for: change, from: try await parentTreeish(of: commit), to: commit.oid)
+    }
+
+    /// The files that differ between two commits or trees, such as two snapshots, with the same
+    /// flags a working-tree change gets, except for file size.
+    public func changes(from old: String, to new: String) async throws -> [FileChange] {
+        let key = old + ".." + new
+        if let cached = commitChangesCache[key] { return cached }
+        async let rawTask = git.treeRawDiff(from: old, to: new, in: worktree)
+        async let numstatTask = git.treeNumstat(from: old, to: new, in: worktree)
         let (raw, numstats) = try await (rawTask, numstatTask)
         var numstatByPath: [String: NumstatEntry] = [:]
         for entry in numstats { numstatByPath[entry.path] = entry }
@@ -381,22 +392,21 @@ public actor WorktreeInspector {
                 deletions: numstat?.deletions,
                 isBinary: numstat?.isBinary ?? false)
         }
-        let commitOID = commit.oid
         try await applyFlags(to: &changes, sizeOnDisk: false) { paths in
-            try await self.git.treePatch(from: parent, to: commitOID, paths: paths, in: self.worktree)
+            try await self.git.treePatch(from: old, to: new, paths: paths, in: self.worktree)
         }
-        commitChangesCache[commit.oid] = changes
+        commitChangesCache[key] = changes
         if commitChangesCache.count > 200 { commitChangesCache.removeAll() }
         return changes
     }
 
-    /// A file's diff in a commit, against the commit's first parent.
-    public func diff(for change: FileChange, in commit: CommitRecord) async throws -> FileDiff? {
+    /// A file's diff between two commits or trees.
+    public func diff(for change: FileChange, from old: String, to new: String) async throws -> FileDiff? {
         let key = change.contentKey
         if let cached = diffCache[key] { return cached }
         var paths = [change.path]
-        if let old = change.oldPath { paths.append(old) }
-        let patch = try await git.treePatch(from: try await parentTreeish(of: commit), to: commit.oid, paths: paths, in: worktree)
+        if let oldPath = change.oldPath { paths.append(oldPath) }
+        let patch = try await git.treePatch(from: old, to: new, paths: paths, in: worktree)
         let diffs = DiffParser.parse(patch)
         let diff = diffs.first { $0.path == change.path } ?? diffs.first
         if let diff {
@@ -406,7 +416,14 @@ public actor WorktreeInspector {
         return diff
     }
 
-    private func parentTreeish(of commit: CommitRecord) async throws -> String {
+    /// Where `head` left the default branch, for comparing a snapshot with its branch point.
+    public func branchPoint(of head: String) async -> String? {
+        guard let defaultBranch = await cachedDefaultBranch() else { return nil }
+        return await git.mergeBase(defaultBranch, head, in: worktree)
+    }
+
+    /// The commit's first parent, or an empty tree for a first commit.
+    public func parentTreeish(of commit: CommitRecord) async throws -> String {
         if let parent = commit.parents.first { return parent }
         return try await emptyTreeOID()
     }

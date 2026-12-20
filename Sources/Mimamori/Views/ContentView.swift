@@ -121,7 +121,7 @@ struct ContentView: View {
     private func commitDetail(_ session: WorktreeSession) -> some View {
         if let commit = session.openCommit, let selection = session.commitSelection, selection.commitOID == commit.oid {
             if case .file(_, let path) = selection, let change = session.openCommitChanges.first(where: { $0.path == path }) {
-                DiffView(session: session, change: change, commit: commit)
+                DiffView(session: session, change: change, source: .commit(commit))
             } else {
                 CommitOverviewView(session: session, commit: commit)
             }

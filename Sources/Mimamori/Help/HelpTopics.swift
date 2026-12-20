@@ -168,9 +168,10 @@ struct HelpTopic: Identifiable {
             Reads, searches and other steps share one grey; the step lines' symbols tell them apart.
 
             ## The Timeline window
-            **Monitor › Timeline…** (⇧⌘T) opens a worktree's whole agent history in a window of its own: every agent session on a lane, its subagents in thin rows beneath, each turn shaded under its steps. Click an agent's strip in the Agents window to open it on that turn, or choose **Timeline…** from a card's or a worktree's context menu, or the toolbar.
+            **Monitor › Timeline…** (⇧⌘T) opens a worktree's whole agent history in a window of its own: every agent session on a lane, its subagents in thin rows beneath, each turn shaded under its steps, and the worktree's snapshots in a row of their own. Click an agent's strip in the Agents window to open it on that turn, or choose **Timeline…** from a card's or a worktree's context menu, or the toolbar.
             - Drag along the tracks to move the playhead: the step under it, its agent, its times and how it ended show below, with the turn's prompt and its other steps. Click a step in that list to move to it.
-            - **←** and **→** go to the previous and next step, **⇧←** and **⇧→** to the previous and next turn.
+            - Beside them are the worktree's files at that moment, from its snapshots: what changed there, or everything up to there. The Snapshots topic says more.
+            - **←** and **→** go to the previous and next step, **⇧←** and **⇧→** to the previous and next turn, **⌥←** and **⌥→** to the previous and next snapshot.
             - Scroll sideways to move along, and ⌘-scroll or pinch to zoom; **⌘−**, **⌘=** and **⌘0** zoom out, in, and back to the latest turn. Drag the box in the strip at the top to jump anywhere in the history.
             - Quiet stretches of more than ten minutes fold into a narrow band marked with how long they lasted; click one to open it out.
             - While the playhead follows now, the window keeps up with the agents as they work. Moving it stops that; **Live** (End) follows again.
@@ -328,6 +329,15 @@ struct HelpTopic: Identifiable {
 
             Snapshots let you compare against any earlier moment (**Since Snapshot**, in the menu above the file list), and they keep the start marker across restarts. **Monitor › Take Snapshot Now** records one whenever you like.
 
+            ## Going back in time
+            The Timeline window (**Monitor › Timeline…**, ⇧⌘T) shows each snapshot as a ◆ under the agents' steps, and the start marker as a ⚑. A snapshot taken after an edit belongs to it: point at either and both are ringed.
+
+            Move the playhead and the files beside it follow. On an edit, they're the files as that edit left them; anywhere else, as of the latest snapshot before the playhead. **⌥←** and **⌥→** go from snapshot to snapshot.
+            - **What Changed Here** compares that snapshot with the one before it, or the first with the commit it was taken on, so you see what each step did.
+            - **All Changes Up to Here** compares it with a baseline instead, as it stood then: **Uncommitted Then** (the commit it was taken on), **Since Start** or **Since Branch Point**. It starts on whichever the main window uses.
+
+            Choose a file for its diff, images included. Its context menu copies the file as it was then, or shows it as it is now in the main window. A diff from the past takes no notes, and nothing in it can be discarded.
+
             ## Settings › Snapshots
             - Turn automatic snapshots off, or choose how often they're taken and how many each worktree keeps (500 unless you change it).
             - See how much disk space the selected worktree's snapshots use, and delete them all. git frees the space the next time it cleans up, by default after about two weeks.
@@ -363,7 +373,7 @@ struct HelpTopic: Identifiable {
             - **⇧⌘A** Agents
             - **⌃⌘I** the activity feed (View › Show Inspector)
             - **⇧⌘E** Session Summary…, and **⇧⌘C** to copy it as Markdown
-            - **⇧⌘T** Timeline…, then **←** **→** for steps, **⇧←** **⇧→** for turns, **⌘0** for the latest turn
+            - **⇧⌘T** Timeline…, then **←** **→** for steps, **⇧←** **⇧→** for turns, **⌥←** **⌥→** for snapshots, **⌘0** for the latest turn
             - **⌘,** Settings
             - **⌘?** Mimamori Help
             """),

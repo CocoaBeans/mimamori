@@ -305,3 +305,42 @@ extension InspectorIntegrationTests {
         #expect(abs((listed.first?.date ?? .distantPast).timeIntervalSince(plain.date)) < 0.001)
     }
 }
+
+extension InspectorIntegrationTests {
+    @Test func twoSnapshotsCompareFileByFile() async throws {
+        let box = try await makeSandbox()
+        defer { box.cleanup() }
+        let inspector = try await WorktreeInspector(git: box.git, worktree: box.repo, shadowIndexDirectory: box.indexDir)
+        try box.write("src/app.py", "print('one')\n")
+        let first = try #require(try await inspector.takeSnapshot())
+        try box.write("src/app.py", "print('two')\n")
+        try box.write("notes.txt", "new\n")
+        let second = try #require(try await inspector.takeSnapshot())
+
+        let changes = try await inspector.changes(from: first.commitOID, to: second.commitOID)
+        #expect(Set(changes.map(\.path)) == ["src/app.py", "notes.txt"])
+        let edited = try #require(changes.first { $0.path == "src/app.py" })
+        #expect(edited.kind == .modified && edited.additions == 1 && edited.deletions == 1)
+        let diff = try #require(try await inspector.diff(for: edited, from: first.commitOID, to: second.commitOID))
+        let lines = diff.hunks.flatMap(\.lines).map(\.text)
+        #expect(lines.contains("print('one')") && lines.contains("print('two')"))
+
+        // Against HEAD then: everything uncommitted at the time.
+        let parent = try #require(second.parentOID)
+        let uncommitted = try await inspector.changes(from: parent, to: second.commitOID)
+        #expect(Set(uncommitted.map(\.path)) == ["src/app.py", "notes.txt"])
+    }
+
+    @Test func aSnapshotsBranchPointIsWhereItsHeadLeftMain() async throws {
+        let box = try await makeSandbox()
+        defer { box.cleanup() }
+        let inspector = try await WorktreeInspector(git: box.git, worktree: box.repo, shadowIndexDirectory: box.indexDir)
+        let base = try #require(await box.git.revParse("HEAD", in: box.repo))
+        try await box.sh(["checkout", "-q", "-b", "feature"])
+        try box.write("feature.txt", "x\n")
+        try await box.sh(["add", "-A"])
+        try await box.sh(["commit", "-q", "-m", "Feature"])
+        let head = try #require(await box.git.revParse("HEAD", in: box.repo))
+        #expect(await inspector.branchPoint(of: head) == base)
+    }
+}

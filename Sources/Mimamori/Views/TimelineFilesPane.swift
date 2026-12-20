@@ -1,0 +1,191 @@
+import AppKit
+import SwiftUI
+import MimamoriCore
+
+/// The worktree's files at the playhead, from the snapshot that goes with it: what changed there,
+/// or everything changed up to there, with the chosen file's diff.
+struct TimelineFilesPane: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+    let session: WorktreeSession
+    let history: TimelineHistory
+    let files: TimelineFiles?
+    @Binding var compare: TimelineCompare
+    /// The baseline "All changes up to here" uses, kept while you switch back and forth.
+    @Binding var baseline: TimelineBaseline
+
+    /// Where the snapshot's HEAD left the default branch, looked up when that's the baseline.
+    @State private var branchPoint: String?
+    @State private var changes: [FileChange] = []
+    @State private var loadedKey: String?
+    @State private var errorText: String?
+    @State private var selection: String?
+
+    private var comparison: TimelineComparison? {
+        files.map { history.comparison(for: $0.snapshot, compare: compare, branchPoint: branchPoint) }
+    }
+
+    private var comparisonKey: String {
+        guard let comparison, let from = comparison.from else { return "" }
+        return from + ".." + comparison.to
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+            Divider()
+            content
+        }
+        .task(id: "\(files?.snapshot.parentOID ?? "")|\(compare == .upToHere(.sinceBranchPoint))") {
+            guard compare == .upToHere(.sinceBranchPoint), let parent = files?.snapshot.parentOID else { return }
+            branchPoint = await session.branchPoint(of: parent)
+        }
+        .task(id: comparisonKey) { await load() }
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline).lineLimit(1)
+                if let subtitle {
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            Picker("Compare", selection: upToHere) {
+                Text("What Changed Here").tag(false)
+                Text("All Changes Up to Here").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .help("What changed here: this snapshot against the one before. All changes up to here: against a baseline")
+            .accessibilityLabel("Compare")
+            if compare != .changedHere {
+                Picker("Baseline", selection: $baseline) {
+                    ForEach(TimelineBaseline.allCases) { Text($0.title).tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .help("What this snapshot is compared with: HEAD when it was taken, the start marker, or the branch point")
+                .accessibilityLabel("Baseline")
+            }
+        }
+        .onChange(of: baseline) { _, baseline in
+            if compare != .changedHere { compare = .upToHere(baseline) }
+        }
+    }
+
+    private var upToHere: Binding<Bool> {
+        Binding(get: { compare != .changedHere }, set: { compare = $0 ? .upToHere(baseline) : .changedHere })
+    }
+
+    private var title: String {
+        guard let files else { return "No Snapshot This Early" }
+        let time = timelineClock(files.snapshot.date)
+        return files.afterStep ? "Files after this step · snapshot \(time)" : "Files as of \(time)"
+    }
+
+    private var subtitle: String? {
+        guard let files else {
+            return history.snapshots.first.map { "The oldest snapshot kept is from \(Format.dateTime.string(from: $0.date))." }
+        }
+        if files.snapshot.isStart { return "The start marker" }
+        guard loadedKey == comparisonKey, comparison?.unavailableReason == nil else { return nil }
+        let added = changes.totalAdditions, removed = changes.totalDeletions
+        let count = changes.count == 1 ? "1 file" : "\(changes.count) files"
+        return "\(count) · +\(added) −\(removed)"
+    }
+
+    // MARK: Files
+
+    @ViewBuilder private var content: some View {
+        if files == nil {
+            ContentUnavailableView("No Snapshot This Early", systemImage: "camera",
+                                   description: Text("Mimamori keeps the latest snapshots of each worktree. Move the playhead later to see the files."))
+        } else if let reason = comparison?.unavailableReason {
+            ContentUnavailableView("Nothing to Compare", systemImage: "arrow.left.arrow.right", description: Text(reason))
+        } else if let errorText {
+            ContentUnavailableView("Could Not Load Files", systemImage: "exclamationmark.triangle", description: Text(errorText))
+        } else if loadedKey != comparisonKey {
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if changes.isEmpty {
+            ContentUnavailableView("No Changes", systemImage: "checkmark.circle",
+                                   description: Text("The files here are the same as in what they're compared with."))
+        } else {
+            HSplitView {
+                fileList
+                    .frame(minWidth: 200, idealWidth: 260, maxWidth: 420)
+                diff
+                    .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+    }
+
+    private var fileList: some View {
+        List(changes, selection: $selection) { change in
+            ChangeRow(change: change, recency: 0, lastChanged: nil, now: model.now, worktreePath: session.id)
+                .tag(change.path)
+                .contextMenu {
+                    Button("Copy This Version") { copyVersion(of: change) }
+                        .disabled(change.kind == .deleted || change.isBinary || change.isSubmodule)
+                    Button("Show in Main Window") { showInMainWindow(change.path) }
+                }
+        }
+        .listStyle(.sidebar)
+        .accessibilityLabel("Changed files")
+    }
+
+    @ViewBuilder private var diff: some View {
+        if let comparison, let from = comparison.from,
+           let change = changes.first(where: { $0.path == selection }) ?? changes.first {
+            DiffView(session: session, change: change, source: .revisions(from: from, to: comparison.to))
+        } else {
+            Color.clear
+        }
+    }
+
+    private func load() async {
+        errorText = nil
+        guard let comparison, let from = comparison.from else {
+            changes = []
+            loadedKey = comparisonKey
+            return
+        }
+        do {
+            let found = try await session.changes(from: from, to: comparison.to)
+            guard !Task.isCancelled else { return }
+            changes = found
+            loadedKey = comparisonKey
+            if selection == nil || !found.contains(where: { $0.path == selection }) {
+                selection = found.first?.path
+            }
+        } catch {
+            guard !Task.isCancelled else { return }
+            errorText = error.localizedDescription
+            loadedKey = comparisonKey
+        }
+    }
+
+    /// Puts the file as this snapshot has it on the clipboard, as text.
+    private func copyVersion(of change: FileChange) {
+        Task {
+            guard let versions = try? await session.versions(of: change, inCommit: true),
+                  case .data(let data) = versions.new else { return }
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            pasteboard.setString(String(decoding: data, as: UTF8.self), forType: .string)
+        }
+    }
+
+    /// Selects the file in the main window, as it is now.
+    private func showInMainWindow(_ path: String) {
+        openWindow(id: "main")
+        NSApplication.shared.activate()
+        model.select(worktree: session.id, path: path)
+    }
+}

@@ -68,7 +68,7 @@ public struct TimelineLiveCall: Sendable, Hashable {
 }
 
 /// A worktree's agent history for the Timeline window: lanes, steps and turns, from the step log
-/// and the calls still open.
+/// and the calls still open, and its snapshots.
 public struct TimelineHistory: Sendable, Equatable {
     /// In the order their first step or turn came.
     public private(set) var lanes: [TimelineLane] = []
@@ -76,8 +76,11 @@ public struct TimelineHistory: Sendable, Equatable {
     public private(set) var steps: [TimelineStep] = []
     /// Oldest first.
     public private(set) var turns: [TimelineTurn] = []
+    /// Oldest first, the start marker among them.
+    public private(set) var snapshots: [SnapshotRecord] = []
 
-    public init(lines: [StepLogLine], live: [TimelineLiveCall] = []) {
+    public init(lines: [StepLogLine], live: [TimelineLiveCall] = [], snapshots: [SnapshotRecord] = []) {
+        self.snapshots = snapshots.sorted { ($0.date, $0.id) < ($1.date, $1.id) }
         var seenSteps = Set<String>()
         var laneOrder: [String] = []
         var lanesByID: [String: TimelineLane] = [:]
@@ -156,11 +159,11 @@ public struct TimelineHistory: Sendable, Equatable {
         return byLane.values.flatMap { $0 }.sorted { ($0.startedAt, $0.laneID) < ($1.startedAt, $1.laneID) }
     }
 
-    public var isEmpty: Bool { steps.isEmpty && turns.isEmpty }
+    public var isEmpty: Bool { steps.isEmpty && turns.isEmpty && snapshots.isEmpty }
 
-    /// When the history begins: its first step or turn.
+    /// When the history begins: its first step, turn or snapshot.
     public var start: Date? {
-        [steps.first?.startedAt, turns.first?.startedAt].compactMap { $0 }.min()
+        [steps.first?.startedAt, turns.first?.startedAt, snapshots.first?.date].compactMap { $0 }.min()
     }
 
     /// The latest turn, for opening zoomed to it.
@@ -171,8 +174,8 @@ public struct TimelineHistory: Sendable, Equatable {
         turns.last { $0.laneID == laneID && $0.startedAt <= date && date <= $0.end(now: now) }
     }
 
-    /// The stretches when a step ran, for folding the gaps between them.
+    /// The stretches when a step ran, and the moments of snapshots, for folding the gaps between.
     public func busy(now: Date) -> [ClosedRange<Date>] {
-        steps.map { $0.startedAt...$0.end(now: now) }
+        steps.map { $0.startedAt...$0.end(now: now) } + snapshots.map { $0.date...$0.date }
     }
 }

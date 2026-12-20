@@ -11,8 +11,9 @@ public enum TimelineLegendItem: Hashable, Sendable, Identifiable {
     case waiting
     /// A step that failed: red, with a notch cut from its corner.
     case failed
-    /// The Timeline window's own: a turn's shaded band, and a long quiet folded into a break.
-    case turn, foldedGap
+    /// The Timeline window's own: a snapshot's diamond, the start marker's flag, a turn's shaded
+    /// band, and a long quiet folded into a break.
+    case snapshot, start, turn, foldedGap
 
     public var id: String {
         switch self {
@@ -20,6 +21,8 @@ public enum TimelineLegendItem: Hashable, Sendable, Identifiable {
         case .running: "running"
         case .waiting: "waiting"
         case .failed: "failed"
+        case .snapshot: "snapshot"
+        case .start: "start"
         case .turn: "turn"
         case .foldedGap: "foldedGap"
         }
@@ -33,7 +36,7 @@ public enum TimelineLegendItem: Hashable, Sendable, Identifiable {
     ]
 
     /// The Timeline window's key: the strip's, then what only its tracks draw.
-    public static let timeline: [TimelineLegendItem] = all + [.turn, .foldedGap]
+    public static let timeline: [TimelineLegendItem] = all + [.snapshot, .start, .turn, .foldedGap]
 
     public var title: String {
         switch self {
@@ -51,7 +54,9 @@ public enum TimelineLegendItem: Hashable, Sendable, Identifiable {
         case .running: "Running"
         case .waiting: "Waiting on you"
         case .failed: "Failed"
-        case .turn: "Turn"
+        case .snapshot: "Snapshots"
+        case .start: "Start"
+        case .turn: "Turns"
         case .foldedGap: "Folded quiet"
         }
     }
@@ -73,8 +78,10 @@ public enum TimelineLegendItem: Hashable, Sendable, Identifiable {
         case .running: "Still running: the kind's colour, faded."
         case .waiting: "Waiting for your permission: an orange outline that pulses."
         case .failed: "Failed, was denied or was interrupted: red, with a notch."
+        case .snapshot: "A snapshot of the worktree's files; one taken after an edit goes with that step."
+        case .start: "The start marker, set with Mark Start."
         case .turn: "A turn, from your prompt to its end: a shaded band behind its steps."
-        case .foldedGap: "More than ten minutes with no step, folded into a break. Click it to open it."
+        case .foldedGap: "More than ten minutes with no step or snapshot, folded into a break. Click it to open it."
         }
     }
 
@@ -86,7 +93,7 @@ public enum TimelineLegendItem: Hashable, Sendable, Identifiable {
         case .running: timeline.marks.count { $0.running }
         case .waiting: timeline.marks.count { $0.waiting }
         case .failed: timeline.marks.count { $0.failed }
-        case .turn, .foldedGap: 0
+        case .snapshot, .start, .turn, .foldedGap: 0
         }
     }
 }

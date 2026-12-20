@@ -44,7 +44,7 @@ struct TimelineLegendView: View {
         switch item {
         case .kind(let category):
             Image(systemName: category.symbol).foregroundStyle(category.color)
-        case .running, .waiting, .failed, .turn, .foldedGap:
+        case .running, .waiting, .failed, .snapshot, .start, .turn, .foldedGap:
             Color.clear.frame(width: 1, height: 1)
         }
     }
@@ -76,6 +76,10 @@ struct TimelineLegendSwatch: View {
                 TurnTimelineStrip.drawWaiting(rect, in: &context)
             case .failed:
                 context.fill(TurnTimelineStrip.notched(rect), with: .color(.red))
+            case .snapshot:
+                context.fill(Self.diamond(at: CGPoint(x: rect.midX, y: rect.midY), size: 8), with: .color(Self.snapshotColor))
+            case .start:
+                Self.drawStart(at: CGPoint(x: rect.midX, y: rect.midY), size: 10, in: &context)
             case .turn:
                 context.fill(Path(rect), with: .color(Color.accentColor.opacity(0.14)))
                 context.fill(Path(CGRect(x: 0, y: 0, width: 1.5, height: size.height)), with: .color(Color.accentColor.opacity(0.6)))
@@ -84,7 +88,29 @@ struct TimelineLegendSwatch: View {
                 context.draw(Text("⋯").font(.system(size: 8, weight: .bold)), at: CGPoint(x: rect.midX, y: rect.midY))
             }
         }
-        .frame(width: 18, height: 8)
+        .frame(width: 18, height: item == .start ? 10 : 8)
         .accessibilityHidden(true)
+    }
+
+    /// Snapshots are drawn in the text's own colour, apart from every step's.
+    static let snapshotColor = Color.primary.opacity(0.65)
+
+    /// A snapshot's ◆, centred on `center`.
+    static func diamond(at center: CGPoint, size: CGFloat) -> Path {
+        var path = Path()
+        let half = size / 2
+        path.move(to: CGPoint(x: center.x, y: center.y - half))
+        path.addLine(to: CGPoint(x: center.x + half, y: center.y))
+        path.addLine(to: CGPoint(x: center.x, y: center.y + half))
+        path.addLine(to: CGPoint(x: center.x - half, y: center.y))
+        path.closeSubpath()
+        return path
+    }
+
+    /// The start marker's flag, centred on `center`.
+    static func drawStart(at center: CGPoint, size: CGFloat, in context: inout GraphicsContext) {
+        var flag = context.resolve(Image(systemName: "flag.fill"))
+        flag.shading = .color(.primary)
+        context.draw(flag, in: CGRect(x: center.x - size / 2, y: center.y - size / 2, width: size, height: size))
     }
 }

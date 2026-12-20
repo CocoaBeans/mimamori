@@ -875,13 +875,37 @@ final class WorktreeSession: Identifiable {
         return try await inspector.diff(for: change, in: commit)
     }
 
+    /// The files that differ between two revisions, such as two snapshots, for the Timeline.
+    func changes(from old: String, to new: String) async throws -> [FileChange] {
+        guard let inspector else { return [] }
+        return try await inspector.changes(from: old, to: new)
+    }
+
+    /// Where `head` left the default branch.
+    func branchPoint(of head: String) async -> String? {
+        await inspector?.branchPoint(of: head)
+    }
+
+    /// A file's diff from wherever it is shown: the working tree, a commit, or two revisions.
+    func diff(for change: FileChange, from source: DiffSource) async throws -> FileDiff? {
+        switch source {
+        case .workingTree:
+            return try await diff(for: change)
+        case .commit(let commit):
+            return try await diff(for: change, in: commit)
+        case .revisions(let old, let new):
+            guard let inspector else { return nil }
+            return try await inspector.diff(for: change, from: old, to: new)
+        }
+    }
+
     func commitsSinceBaseline() async -> [CommitSummary] {
         guard let inspector, let state else { return [] }
         return await inspector.commits(since: state)
     }
 
     /// Both sides of a binary change as bytes, for showing an image: the working tree's file on the
-    /// new side, or a commit's blob when `inCommit`.
+    /// new side, or the stored blob (a commit's or a snapshot's) when `inCommit`.
     func versions(of change: FileChange, inCommit: Bool) async throws -> FileVersions? {
         guard let inspector else { return nil }
         return try await inspector.versions(of: change, fromWorkingTree: !inCommit)

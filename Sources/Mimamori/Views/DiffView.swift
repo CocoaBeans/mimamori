@@ -1,12 +1,33 @@
 import SwiftUI
 import MimamoriCore
 
+/// Where a diff comes from. Only the working tree's takes notes, reviews and discards: the
+/// others are history.
+enum DiffSource: Hashable {
+    case workingTree
+    /// One commit against its first parent.
+    case commit(CommitRecord)
+    /// One revision against another, such as two snapshots on the Timeline.
+    case revisions(from: String, to: String)
+
+    var isWorkingTree: Bool { self == .workingTree }
+
+    /// Tells one source's loads from another's.
+    var key: String {
+        switch self {
+        case .workingTree: ""
+        case .commit(let commit): commit.oid
+        case .revisions(let old, let new): old + ".." + new
+        }
+    }
+}
+
 struct DiffView: View {
     @Environment(AppModel.self) private var model
     let session: WorktreeSession
     let change: FileChange
-    /// Shows the change as one commit made it, against its parent, rather than in the working tree.
-    var commit: CommitRecord? = nil
+    /// The working tree, or history: a commit against its parent, or two snapshots.
+    var source: DiffSource = .workingTree
 
     /// The diff on screen, set in one go when a load finishes.
     @State private var loaded: LoadedDiff?
@@ -24,8 +45,8 @@ struct DiffView: View {
     /// Where the note being written goes, if one is. It lives in the model: closing the main window
     /// drops its views, and a half-written note outlives that. A commit's diff takes no notes.
     private var noteDraft: NoteDraft? {
-        get { commit == nil ? model.noteDraft : nil }
-        nonmutating set { if commit == nil { model.noteDraft = newValue } }
+        get { source.isWorkingTree ? model.noteDraft : nil }
+        nonmutating set { if source.isWorkingTree { model.noteDraft = newValue } }
     }
     /// Its words, which only the composer reads as it draws.
     private var noteText: NoteDraftText { model.noteDraftText }
@@ -35,7 +56,7 @@ struct DiffView: View {
     private var diff: FileDiff? { loaded?.diff }
     private var loadedSinceReview: Bool { loaded?.source == .sinceReview }
 
-    private var review: ReviewStatus { commit == nil ? session.reviewStatus(of: change) : .unreviewed }
+    private var review: ReviewStatus { source.isWorkingTree ? session.reviewStatus(of: change) : .unreviewed }
 
     /// The blob you reviewed, when the file has changed since and a text diff against it makes sense.
     private var reviewedBlob: String? {
@@ -53,9 +74,9 @@ struct DiffView: View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
                     DiffHeaderView(change: change, diff: diff, worktreePath: session.id,
-                                   attribution: commit == nil ? session.attributions[change.path] : nil,
+                                   attribution: source.isWorkingTree ? session.attributions[change.path] : nil,
                                    review: review, sinceReview: sinceReviewInfo,
-                                   onToggleReviewed: commit == nil ? { model.toggleReviewForSelection() } : nil,
+                                   onToggleReviewed: source.isWorkingTree ? { model.toggleReviewForSelection() } : nil,
                                    notesMenu: notesMenu, onDiscardFile: discardFileAction) { lineNumber in
                         jump(toNewLine: lineNumber)
                     }
@@ -63,7 +84,7 @@ struct DiffView: View {
                 }
                 .background(.bar)
             }
-            .task(id: "\(commit?.oid ?? "")|\(change.contentKey)|\(reviewedBlob ?? "")|\(wantsSinceReview)|\(model.settings.syntaxHighlighting)") {
+            .task(id: "\(source.key)|\(change.contentKey)|\(reviewedBlob ?? "")|\(wantsSinceReview)|\(model.settings.syntaxHighlighting)") {
                 showAll = false
                 targetLineID = nil
                 if noteDraft?.editing == nil, noteText.text.isEmpty { noteDraft = nil }
@@ -74,7 +95,7 @@ struct DiffView: View {
                     jump(toNewLine: number)
                 }
                 // MIMAMORI_DEBUG_FLAGS=note-line:<n> or note-line:<n>-<m>: start a note there, as its bubble does.
-                if commit == nil, let flag = model.debugFlags.first(where: { $0.hasPrefix("note-line:") }), noteDraft == nil, let diff {
+                if source.isWorkingTree, let flag = model.debugFlags.first(where: { $0.hasPrefix("note-line:") }), noteDraft == nil, let diff {
                     let bounds = flag.dropFirst("note-line:".count).split(separator: "-").compactMap { Int($0) }
                     if let first = bounds.first, let last = bounds.last, first <= last,
                        let hunk = diff.hunks.first(where: { $0.lines.contains { $0.newNumber == first && $0.kind != .deletion } }) {
@@ -104,7 +125,7 @@ struct DiffView: View {
     /// The diff on screen when it is the working tree's full diff of the version of the file
     /// listed now: the only one whose hunks can be thrown away.
     private var fullWorkingDiff: (loaded: LoadedDiff, change: FileChange)? {
-        guard commit == nil, let loaded, case .workingTree(let made) = loaded.source,
+        guard source.isWorkingTree, let loaded, case .workingTree(let made) = loaded.source,
               made.contentKey == change.contentKey else { return nil }
         return (loaded, made)
     }
@@ -112,7 +133,7 @@ struct DiffView: View {
     /// Throwing hunks away, where that's offered: in the working tree's diff against HEAD. It can
     /// be done only once that diff is loaded for the version of the file listed now.
     private var hunkDiscarding: HunkDiscarding? {
-        guard commit == nil, session.offersDiscarding, let loaded, case .workingTree = loaded.source,
+        guard source.isWorkingTree, session.offersDiscarding, let loaded, case .workingTree = loaded.source,
               Discarding.hunkUnsupportedReason(for: change) == nil else {
             return nil
         }
@@ -129,7 +150,7 @@ struct DiffView: View {
     /// Asks to put the whole file back as HEAD has it. The diff on screen goes with it when it is
     /// the full one; otherwise the confirmation reads it.
     private var discardFileAction: (() -> Void)? {
-        guard commit == nil, session.offersDiscarding, Discarding.fileUnsupportedReason(for: change) == nil else { return nil }
+        guard source.isWorkingTree, session.offersDiscarding, Discarding.fileUnsupportedReason(for: change) == nil else { return nil }
         let full = fullWorkingDiff?.loaded
         let session = session
         let change = change
@@ -141,7 +162,7 @@ struct DiffView: View {
 
     /// The file's notes, in the working tree only: a commit's diff is history.
     private var noteContext: DiffNotes? {
-        guard commit == nil else { return nil }
+        guard source.isWorkingTree else { return nil }
         let session = session
         return DiffNotes(
             notes: session.notes.notes(for: change.path), currentBlob: change.newOID, showsOldSide: !loadedSinceReview,
@@ -154,7 +175,7 @@ struct DiffView: View {
     }
 
     private var notesMenu: DiffHeaderView.NotesMenu? {
-        guard commit == nil else { return nil }
+        guard source.isWorkingTree else { return nil }
         let fileNotes = session.notes.unsent.filter { $0.path == change.path }
         let all = session.notes.unsent
         return DiffHeaderView.NotesMenu(
@@ -207,7 +228,7 @@ struct DiffView: View {
             ContentUnavailableView("Submodule Pointer Changed", systemImage: "shippingbox",
                                    description: Text(pointerDescription))
         } else if change.isBinary, ImagePreview.isImage(path: change.path) {
-            ImageDiffView(session: session, change: change, commit: commit)
+            ImageDiffView(session: session, change: change, source: source)
         } else if change.isBinary {
             ContentUnavailableView("Binary File", systemImage: "doc.zipper",
                                    description: Text(binaryDescription))
@@ -219,7 +240,7 @@ struct DiffView: View {
                                 sideBySide: model.settings.diffLayout == .sideBySide,
                                 fontSize: model.settings.diffFontSize, showAll: $showAll, targetLineID: $targetLineID,
                                 jumpRequest: jumpRequest, flags: AttentionFlag.byLine(change.flags),
-                                currentBranch: commit == nil ? currentSideName : nil,
+                                currentBranch: source.isWorkingTree ? currentSideName : nil,
                                 notes: noteContext, draft: Binding(get: { noteDraft }, set: { noteDraft = $0 }),
                                 draftText: noteText, discard: hunkDiscarding)
             }
@@ -288,14 +309,10 @@ struct DiffView: View {
                 }
                 missingReviewBlob = blob
             }
-            let full = if let commit {
-                try await session.diff(for: change, in: commit)
-            } else {
-                try await session.diff(for: change)
-            }
+            let full = try await session.diff(for: change, from: source)
             if let full {
-                await show(full, from: commit == nil ? .workingTree(change) : .commit)
-                if commit == nil { session.reanchorNotes(in: full, for: change) }
+                await show(full, from: source.isWorkingTree ? .workingTree(change) : .history)
+                if source.isWorkingTree { session.reanchorNotes(in: full, for: change) }
             } else {
                 loaded = nil
                 errorText = "git produced no diff for this file."
@@ -330,8 +347,8 @@ struct LoadedDiff {
         case workingTree(FileChange)
         /// The working tree against the version you reviewed.
         case sinceReview
-        /// One commit against its parent.
-        case commit
+        /// A commit against its parent, or one snapshot against another.
+        case history
     }
 
     var diff: FileDiff
