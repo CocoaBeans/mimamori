@@ -51,6 +51,8 @@ final class AppModel {
     private(set) var activityHistoryStart = Date()
     /// The feed on disk, so it outlives restarts.
     private let activityLog: ActivityLog
+    /// Every agent step and turn, kept as long as the feed, for the Timeline window.
+    let stepLog: StepLog
     /// Repository awaiting the user's confirmation in the sidebar's dialog.
     var repositoryPendingRemoval: RepositoryEntry?
     /// Agents put to sleep, to be woken on their sessions.
@@ -154,6 +156,9 @@ final class AppModel {
         self.sleepingAgents = persisted.sleepingAgents
         self.activityLog = ActivityLog(url: Persistence.activityURL,
                                        retention: Double(persisted.settings.activityRetentionDays) * 86_400)
+        self.stepLog = StepLog(url: Persistence.stepsURL, retention: Double(persisted.settings.activityRetentionDays) * 86_400,
+                               maxEntries: 50_000, label: "step-log")
+        stepLog.trim()
         startTicker()
         refreshAfterWaking()
         agentHub.resolveWorktree = { [weak self] cwd in self?.worktree(containing: cwd) }
@@ -205,6 +210,7 @@ final class AppModel {
                 }
                 self?.persistNow()
                 self?.activityLog.flush()
+                self?.stepLog.flush()
             }
         }
         Task { await bootstrap() }
@@ -635,6 +641,7 @@ final class AppModel {
             activity.removeAll { removedPaths.contains($0.worktreePath) }
             activityLog.replaceAll(with: activity.reversed())
         }
+        stepLog.remove { removedPaths.contains($0.worktree) }
         persisted.repositories.removeAll { $0.id == id }
         collapsedRepositories.remove(id)
         for worktree in repo.worktrees { hiddenWorktrees.remove(worktree.path) }
@@ -841,6 +848,7 @@ final class AppModel {
         pendingActivity = []
         activity.removeAll()
         activityLog.replaceAll(with: [])
+        stepLog.replaceAll(with: [])
         activityHistoryStart = Date()
     }
 
@@ -855,6 +863,8 @@ final class AppModel {
     private func applyActivityRetention() {
         let days = settings.activityRetentionDays
         activityLog.retention = Double(days) * 86_400
+        stepLog.retention = Double(days) * 86_400
+        stepLog.trim()
         let cutoff = Date().addingTimeInterval(-Double(days) * 86_400)
         // The log is rewritten from the feed: entries still on their way must be in it.
         flushActivity()
@@ -1027,7 +1037,26 @@ final class AppModel {
 
     var worktreesNeedingAttention: [String] { agentHub.worktreesNeedingAttention }
 
+    /// The steps and turns in `notes`, to the step log, whatever the feed shows. Paths inside the
+    /// worktree are kept relative to it.
+    private func recordSteps(of notes: [AgentNote], worktree: String) {
+        var lines: [StepLogLine] = []
+        for note in notes {
+            if var step = note.step {
+                step.worktree = worktree
+                if let path = step.path, path.hasPrefix(worktree + "/") { step.path = String(path.dropFirst(worktree.count + 1)) }
+                lines.append(StepLogLine(step: step))
+            }
+            if var turn = note.turn {
+                turn.worktree = worktree
+                lines.append(StepLogLine(turn: turn))
+            }
+        }
+        stepLog.append(lines)
+    }
+
     private func record(agentNotes notes: [AgentNote], agent: AgentKind, worktree: String) {
+        recordSteps(of: notes, worktree: worktree)
         var entries: [ActivityEntry] = []
         for note in notes {
             let kind: ActivityKind
@@ -1044,6 +1073,7 @@ final class AppModel {
                 }
             case .needsPermission: kind = .agentAttention; severity = .warning
             case .waiting: kind = .agentAttention
+            case .toolFinished: continue
             }
             var relativePath: String? = nil
             if let file = note.filePath, file.hasPrefix(worktree + "/") {

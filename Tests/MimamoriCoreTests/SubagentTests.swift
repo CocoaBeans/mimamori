@@ -80,8 +80,11 @@ struct SubagentTests {
         let notes = machine.apply(event(.subagentStop, agent: "a1", type: "Explore", tasks: [subagentTask("a1", "Find the hooks")], at: 9))
         let status = try #require(machine.status)
         #expect(status.activity == .ready && !status.waitingOnSubagents && status.turnStartedAt == nil)
-        #expect(notes.map(\.kind) == [.notification, .turnFinished])
-        #expect(notes.last?.title == "Claude Code finished a turn")
+        let feedNotes = notes.filter { $0.kind != .toolFinished }
+        #expect(feedNotes.map(\.kind) == [.notification, .turnFinished])
+        #expect(feedNotes.last?.title == "Claude Code finished a turn")
+        // The subagent's open Grep ended with it, without an end of its own.
+        #expect(notes.compactMap(\.step).map { "\($0.tool) \($0.outcome)" } == ["Grep interrupted"])
         #expect(status.subagents.first?.background == true && status.subagents.first?.steps == 2)
     }
 

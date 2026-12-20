@@ -94,7 +94,7 @@ struct GeneralSettingsView: View {
             } header: {
                 Text("Activity")
             } footer: {
-                Text("The activity feed is saved in ~/Library/Application Support/Mimamori/activity.jsonl, so it and session summaries survive a restart. Clearing the feed clears the file.")
+                Text("The activity feed is saved in ~/Library/Application Support/Mimamori/activity.jsonl, so it and session summaries survive a restart, and every agent step beside it in steps.jsonl, for as long. Clearing the feed clears both.")
             }
             Section("Notifications") {
                 Toggle("Notify when a change is flagged", isOn: settings.notificationsEnabled)

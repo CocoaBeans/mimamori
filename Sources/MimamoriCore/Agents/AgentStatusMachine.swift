@@ -230,6 +230,8 @@ public struct AgentStatus: Sendable, Hashable, Codable {
 public struct AgentNote: Sendable, Hashable {
     public enum Kind: String, Sendable {
         case sessionStarted, sessionEnded, turnStarted, turnFinished, needsPermission, waiting, toolCall, notification
+        /// A tool call ended, however it ended; `step` says how. For the timeline, not the feed.
+        case toolFinished
         /// A second agent started working in the same worktree.
         case sharedWorktree
         /// Two agents edited the same file.
@@ -240,13 +242,20 @@ public struct AgentNote: Sendable, Hashable {
     public var detail: String?
     public var filePath: String?
     public var isMutatingTool: Bool
+    /// For `toolFinished`: the call as the timeline keeps it.
+    public var step: StepRecord?
+    /// For `turnStarted` and `turnFinished`: the turn as the timeline keeps it.
+    public var turn: TurnRecord?
 
-    public init(kind: Kind, title: String, detail: String? = nil, filePath: String? = nil, isMutatingTool: Bool = false) {
+    public init(kind: Kind, title: String, detail: String? = nil, filePath: String? = nil, isMutatingTool: Bool = false,
+                step: StepRecord? = nil, turn: TurnRecord? = nil) {
         self.kind = kind
         self.title = title
         self.detail = detail
         self.filePath = filePath
         self.isMutatingTool = isMutatingTool
+        self.step = step
+        self.turn = turn
     }
 }
 
@@ -261,6 +270,12 @@ public struct AgentStatusMachine: Sendable {
 
     public mutating func apply(_ event: HookEvent) -> [AgentNote] {
         let now = event.receivedAt
+        // What was open before, so the calls this event ends can be told to the timeline.
+        let openBefore = Set(status?.recentToolCalls.filter { $0.finishedAt == nil }.map(\.id) ?? [])
+        let knownBefore = Set(status?.recentToolCalls.map(\.id) ?? [])
+        let turnStartBefore = status?.turnStartedAt
+        let sessionBefore = status?.sessionID
+        let agentBefore = status?.agent
         var current = status ?? AgentStatus(agent: event.agent, activity: .idle, since: now, lastEventAt: now)
         var codeCalls = self.codeCalls
         let otherSession = event.sessionID.flatMap { session in current.sessionID.map { $0 != session } } ?? false
@@ -654,8 +669,51 @@ public struct AgentStatusMachine: Sendable {
 
         current.forgetOldSubagents(now: now)
         self.codeCalls = codeCalls
+        for call in current.recentToolCalls {
+            guard let finished = call.finishedAt, openBefore.contains(call.id) || !knownBefore.contains(call.id) else { continue }
+            // A call the last session left open, ended as another took the worktree over, stays its.
+            let leftBehind = (otherSession || agentBefore != current.agent) && openBefore.contains(call.id)
+            let step = StepRecord(sessionID: leftBehind ? sessionBefore : current.sessionID,
+                                  agent: (leftBehind ? agentBefore : nil)?.id ?? current.agent.id, agentID: call.agentID, callID: call.id,
+                                  tool: call.toolName, summary: call.summary, path: call.filePath, startedAt: call.startedAt,
+                                  finishedAt: finished, outcome: Self.outcome(of: call, endedBy: event))
+            notes.append(AgentNote(kind: .toolFinished, title: "\(agentName): \(call.toolName) ended", detail: call.summary,
+                                   filePath: call.filePath, isMutatingTool: event.isMutatingTool, step: step))
+        }
+        for index in notes.indices {
+            switch notes[index].kind {
+            case .turnStarted:
+                notes[index].turn = TurnRecord(sessionID: current.sessionID, agent: current.agent.id,
+                                               startedAt: current.turnStartedAt ?? now, endedAt: nil, prompt: event.message)
+            case .turnFinished:
+                notes[index].turn = TurnRecord(sessionID: current.sessionID, agent: current.agent.id,
+                                               startedAt: turnStartBefore ?? now, endedAt: now, prompt: current.task)
+            default:
+                break
+            }
+        }
         status = current
         return notes
+    }
+
+    /// How `event` ended `call`: by its own end event, or as something else ended it first.
+    static func outcome(of call: AgentToolCall, endedBy event: HookEvent) -> StepOutcome {
+        let own = event.toolUseID == nil || event.toolUseID == call.id
+        switch event.name {
+        case .postToolUse where own:
+            return call.failed ? .failed : .finished
+        case .postToolUseFailure where own:
+            return event.isInterrupt ? .interrupted : .failed
+        case .permissionDenied where own:
+            return .denied
+        case .postToolBatch where event.batchToolUseIDs.contains(call.id):
+            // Denied calls get no end event of their own; the batch is the only word of them.
+            return call.failed ? .failed : .denied
+        default:
+            // The tools Hermes's execute_code ran end with it, or with the next code call.
+            if event.ranFromCode || event.toolName == "execute_code" { return call.failed ? .failed : .finished }
+            return call.failed ? .failed : .interrupted
+        }
     }
 
     /// Takes a subagent silent for `Subagent.quietLimit` to have finished, its stop unheard, and
@@ -671,7 +729,11 @@ public struct AgentStatusMachine: Sendable {
         if current.waitingOnSubagents {
             let running = current.runningSubagents.count
             if running == 0 {
-                notes.append(current.endTurn(at: now, failure: current.deferredStopFailure))
+                let started = current.turnStartedAt ?? now
+                var note = current.endTurn(at: now, failure: current.deferredStopFailure)
+                note.turn = TurnRecord(sessionID: current.sessionID, agent: current.agent.id, startedAt: started,
+                                       endedAt: now, prompt: current.task)
+                notes.append(note)
             } else if case .working = current.activity {
                 current.activity = .working(tool: nil, detail: Subagent.waitingDetail(running))
             }

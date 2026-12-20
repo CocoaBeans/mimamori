@@ -361,7 +361,7 @@ struct HelpTopic: Identifiable {
             actions: [.uninstall],
             markdown: """
             ## What stays on your Mac
-            Mimamori talks to nothing but your local git, and a socket only your own processes can reach. It has no telemetry. Agent events are kept in memory, and nothing about your code or your prompts leaves your Mac.
+            Mimamori talks to nothing but your local git, and a socket only your own processes can reach. It has no telemetry. Agent events are kept in memory, apart from the activity feed and each agent's steps, which are saved on your Mac, and nothing about your code or your prompts leaves it.
 
             ## Your iPhone
             With **Show agents on your iPhone** on (Settings › iPhone), Mimamori also listens on your local network, for the iPhones you paired and no others. What it sends them is encrypted with each one's own key. Off, the default, it doesn't listen at all.
@@ -373,7 +373,7 @@ struct HelpTopic: Identifiable {
             The one exception: Mimamori asks GitHub whether there's a new version when you choose **Mimamori › Check for Updates…**, or once a day if you agreed to automatic checks (Settings › General). Nothing about you or your Mac goes with it, and a new version is checked against Mimamori's signing key before it's installed.
 
             ## What it writes
-            - Its settings, the repositories you watch, your review marks and the activity feed, in `~/Library/Application Support/Mimamori/`. The key in the browser page's link is kept with the settings.
+            - Its settings, the repositories you watch, your review marks, the activity feed and every agent step (its tool, what it acted on, when and how it ended, and the first line of each prompt), in `~/Library/Application Support/Mimamori/`. Steps are kept as long as the activity, and clearing the feed clears them too. The key in the browser page's link is kept with the settings.
             - For each paired iPhone, its key in your login Keychain.
             - Snapshots, inside each repository under `refs/monitor/`.
             - Your files only when you discard a hunk or a file, which is off until you turn it on: that one file, after a snapshot, and never the index.
