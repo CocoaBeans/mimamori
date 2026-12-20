@@ -175,7 +175,7 @@ struct SnapshotSettingsView: View {
             } header: {
                 Text("Snapshots")
             } footer: {
-                Text("A snapshot is a commit object of the whole working tree, including untracked files, stored under refs/monitor/ inside the repository. Branches, the index and the working tree are never touched. Snapshots let you compare against any earlier moment and keep the Start marker alive across restarts.")
+                Text("A snapshot is a commit object of the whole working tree, including untracked files, stored under refs/monitor/ inside the repository. Branches, the index and the working tree are never touched. Snapshots let you compare against any earlier moment and keep the Start marker alive across restarts. When an agent's hooks say it finished an edit, one is also taken half a second later, whatever the interval, so each edit has its own.")
             }
             if let session = model.selectedSession {
                 Section {

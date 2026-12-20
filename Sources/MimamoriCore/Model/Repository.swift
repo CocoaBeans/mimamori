@@ -125,14 +125,24 @@ public struct SnapshotRecord: Identifiable, Hashable, Sendable, Codable {
     public var treeOID: String
     public var date: Date
     public var isStart: Bool
+    /// The agent edit it was taken after (the call's id), from its `Mimamori-Step` trailer.
+    public var stepID: String?
+    /// HEAD when it was taken: what "uncommitted" meant then.
+    public var parentOID: String?
 
-    public init(id: String, commitOID: String, treeOID: String, date: Date, isStart: Bool) {
+    public init(id: String, commitOID: String, treeOID: String, date: Date, isStart: Bool,
+                stepID: String? = nil, parentOID: String? = nil) {
         self.id = id
         self.commitOID = commitOID
         self.treeOID = treeOID
         self.date = date
         self.isStart = isStart
+        self.stepID = stepID
+        self.parentOID = parentOID
     }
+
+    /// The trailer that ties a snapshot to the agent edit it was taken after.
+    public static let stepTrailer = "Mimamori-Step"
 }
 
 /// The complete result of one refresh of a worktree.

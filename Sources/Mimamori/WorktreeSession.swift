@@ -94,6 +94,9 @@ final class WorktreeSession: Identifiable {
     private var pollTask: Task<Void, Never>?
     private var lastSnapshotAt: Date?
     private var stopped = false
+    /// The snapshot due after an agent's edits.
+    private var editSchedule = EditSnapshotSchedule()
+    private var editSnapshotTask: Task<Void, Never>?
     /// Files Mimamori itself just wrote, by when: the file event that follows already has an entry.
     @ObservationIgnored private var ownWrites: [String: Date] = [:]
     /// A file put back by Undo, to select once it is listed again, as it was before its discard.
@@ -253,6 +256,7 @@ final class WorktreeSession: Identifiable {
         watcherActive = false
         debounceTask?.cancel()
         pollTask?.cancel()
+        editSnapshotTask?.cancel()
     }
 
     func updateInfo(_ info: WorktreeInfo) {
@@ -587,14 +591,46 @@ final class WorktreeSession: Identifiable {
         guard settings.snapshotsEnabled, let inspector, let tree = fresh.shadowTreeOID else { return }
         if let latest = snapshots.first, latest.treeOID == tree { return }
         if let lastSnapshotAt, Date().timeIntervalSince(lastSnapshotAt) < settings.snapshotMinimumIntervalSeconds { return }
+        // An agent's edit has its own snapshot coming, which will hold this change.
+        if editSchedule.isPending { return }
         do {
-            if let record = try await inspector.takeSnapshot() {
-                snapshots.insert(record, at: 0)
-                lastSnapshotAt = record.date
-                if snapshots.count > settings.maxSnapshotsPerWorktree {
-                    await inspector.pruneSnapshots(keep: settings.maxSnapshotsPerWorktree)
-                    snapshots = await inspector.snapshots()
-                }
+            if let record = try await inspector.takeSnapshot() { await keep(record) }
+        } catch {
+            lastError = "Snapshot failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func keep(_ record: SnapshotRecord) async {
+        snapshots.insert(record, at: 0)
+        lastSnapshotAt = record.date
+        if snapshots.count > settings.maxSnapshotsPerWorktree, let inspector {
+            await inspector.pruneSnapshots(keep: settings.maxSnapshotsPerWorktree)
+            snapshots = await inspector.snapshots()
+        }
+    }
+
+    /// An agent's edit here finished: a snapshot follows shortly, whatever the timer says, so the
+    /// timeline can show the files after each edit. A burst of edits makes one.
+    func snapshotAfterAgentEdit(stepID: String, startedAt: Date) {
+        guard settings.snapshotsEnabled, !stopped, inspector != nil else { return }
+        let delay = editSchedule.editFinished(stepID: stepID, startedAt: startedAt, at: Date())
+        editSnapshotTask?.cancel()
+        editSnapshotTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            await self?.takeEditSnapshot()
+        }
+    }
+
+    private func takeEditSnapshot() async {
+        guard let burst = editSchedule.take(), settings.snapshotsEnabled, !stopped, let inspector else { return }
+        do {
+            if let record = try await inspector.takeSnapshot(stepID: burst.stepID) {
+                await keep(record)
+            } else if let latest = snapshots.first, latest.stepID == nil, !latest.isStart, latest.date >= burst.startedAt {
+                // Nothing new: the file watcher's snapshot, taken since the edit began, holds it.
+                let tagged = try await inspector.tagSnapshot(latest, stepID: burst.stepID)
+                if snapshots.first?.id == tagged.id { snapshots[0] = tagged }
             }
         } catch {
             lastError = "Snapshot failed: \(error.localizedDescription)"

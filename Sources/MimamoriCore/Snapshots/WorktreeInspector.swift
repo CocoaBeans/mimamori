@@ -420,12 +420,13 @@ public actor WorktreeInspector {
         for record in records where record.name.hasPrefix(snapshotRefPrefix) {
             let millis = Double(record.name.dropFirst(snapshotRefPrefix.count)) ?? (record.date.timeIntervalSince1970 * 1000)
             result.append(SnapshotRecord(id: record.name, commitOID: record.oid, treeOID: record.tree,
-                                         date: Date(timeIntervalSince1970: millis / 1000), isStart: record.oid == startOID))
+                                         date: Date(timeIntervalSince1970: millis / 1000), isStart: record.oid == startOID,
+                                         stepID: record.stepID, parentOID: record.parent))
         }
         if let startOID, let startRecord = records.first(where: { $0.name == startRef }),
            !result.contains(where: { $0.commitOID == startOID }) {
             result.append(SnapshotRecord(id: startRef, commitOID: startOID, treeOID: startRecord.tree,
-                                         date: startRecord.date, isStart: true))
+                                         date: startRecord.date, isStart: true, parentOID: startRecord.parent))
         }
         result.sort { $0.date > $1.date }
         if !loadedSnapshotsOnce {
@@ -436,29 +437,51 @@ public actor WorktreeInspector {
     }
 
     /// Records the current working tree. Returns nil when nothing changed since the last snapshot
-    /// (unless `force` or `markStart`).
+    /// (unless `force` or `markStart`). `stepID` names the agent edit it follows, in a trailer.
     @discardableResult
-    public func takeSnapshot(markStart: Bool = false, force: Bool = false) async throws -> SnapshotRecord? {
-        try await exclusively { try await takeSnapshotLocked(markStart: markStart, force: force) }
+    public func takeSnapshot(markStart: Bool = false, force: Bool = false, stepID: String? = nil) async throws -> SnapshotRecord? {
+        try await exclusively { try await takeSnapshotLocked(markStart: markStart, force: force, stepID: stepID) }
     }
 
-    private func takeSnapshotLocked(markStart: Bool = false, force: Bool = false) async throws -> SnapshotRecord? {
+    private func takeSnapshotLocked(markStart: Bool = false, force: Bool = false, stepID: String? = nil) async throws -> SnapshotRecord? {
         _ = try await syncShadowIndex()
         let tree = try await git.writeTree(indexFile: shadowIndexURL, in: worktree)
         if !markStart, !force, tree == lastSnapshotTree { return nil }
         let head = await git.revParse("HEAD", in: worktree)
         let now = Date()
         let stamp = ISO8601DateFormatter().string(from: now)
-        let commit = try await git.commitTree(tree: tree, parent: head,
-                                              message: markStart ? "Mimamori start marker \(stamp)" : "Mimamori snapshot \(stamp)",
-                                              in: worktree)
+        var message = markStart ? "Mimamori start marker \(stamp)" : "Mimamori snapshot \(stamp)"
+        // A call id is the agent's own text: kept to one line so it can't add trailers of its own.
+        if let stepID, let line = stepID.split(whereSeparator: \.isNewline).first, !line.isEmpty {
+            message += "\n\n\(SnapshotRecord.stepTrailer): \(line)"
+        }
+        let commit = try await git.commitTree(tree: tree, parent: head, message: message, in: worktree)
         let ref = snapshotRefPrefix + String(Int(now.timeIntervalSince1970 * 1000))
         try await git.updateRef(ref, to: commit, in: worktree)
         if markStart {
             try await git.updateRef(startRef, to: commit, in: worktree)
         }
         lastSnapshotTree = tree
-        return SnapshotRecord(id: ref, commitOID: commit, treeOID: tree, date: now, isStart: markStart)
+        return SnapshotRecord(id: ref, commitOID: commit, treeOID: tree, date: now, isStart: markStart,
+                              stepID: stepID.flatMap { $0.split(whereSeparator: \.isNewline).first.map(String.init) },
+                              parentOID: head)
+    }
+
+    /// Ties a snapshot already taken to the agent edit (`stepID`) whose work it holds: the same
+    /// tree and parent again, with the trailer, under the same ref. For when the file watcher's
+    /// snapshot got there before the edit's hook did.
+    public func tagSnapshot(_ snapshot: SnapshotRecord, stepID: String) async throws -> SnapshotRecord {
+        try await exclusively {
+            guard let line = stepID.split(whereSeparator: \.isNewline).first, !line.isEmpty else { return snapshot }
+            let stamp = ISO8601DateFormatter().string(from: snapshot.date)
+            let message = "Mimamori snapshot \(stamp)\n\n\(SnapshotRecord.stepTrailer): \(line)"
+            let commit = try await git.commitTree(tree: snapshot.treeOID, parent: snapshot.parentOID, message: message, in: worktree)
+            try await git.updateRef(snapshot.id, to: commit, in: worktree)
+            var tagged = snapshot
+            tagged.commitOID = commit
+            tagged.stepID = String(line)
+            return tagged
+        }
     }
 
     public func clearStartMarker() async throws {
@@ -927,6 +950,10 @@ public struct RefRecord: Sendable, Hashable {
     public var oid: String
     public var tree: String
     public var date: Date
+    /// A snapshot's `Mimamori-Step` trailer, when it has one.
+    public var stepID: String? = nil
+    /// The first parent, when the ref points at a commit with one.
+    public var parent: String? = nil
 }
 
 extension GitClient {
@@ -939,14 +966,21 @@ extension GitClient {
     /// Refs with their commit, tree and committer date in one call.
     public func refRecords(withPrefix prefix: String, in worktree: URL) async throws -> [RefRecord] {
         let result = try await run(
-            ["for-each-ref", "--format=%(refname)%09%(objectname)%09%(tree)%09%(committerdate:unix)", prefix],
+            ["for-each-ref",
+             "--format=%(refname)%09%(objectname)%09%(tree)%09%(committerdate:unix)%09%(parent)"
+                + "%09%(trailers:key=\(SnapshotRecord.stepTrailer),valueonly,separator=%x2C)",
+             prefix],
             in: worktree)
         return result.stdoutText.split(separator: "\n").compactMap { line in
             let parts = line.split(separator: "\t", omittingEmptySubsequences: false)
             guard parts.count >= 4 else { return nil }
             let seconds = TimeInterval(parts[3]) ?? 0
+            // A commit with several parents lists them all; the first is HEAD then.
+            let parent = parts.count > 4 ? parts[4].split(separator: " ").first.map(String.init) : nil
+            // Several trailers would come comma-separated; the last is the one written.
+            let step = parts.count > 5 ? parts[5].split(separator: ",").last.map(String.init) : nil
             return RefRecord(name: String(parts[0]), oid: String(parts[1]), tree: String(parts[2]),
-                             date: Date(timeIntervalSince1970: seconds))
+                             date: Date(timeIntervalSince1970: seconds), stepID: step, parent: parent)
         }
     }
 }

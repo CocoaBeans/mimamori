@@ -331,3 +331,30 @@ extension StateFileTests {
         #expect(notice.message.contains("won't be saved"))
     }
 }
+
+@Suite("Snapshot cap")
+struct SnapshotCapTests {
+    private func decode(_ json: String) throws -> AppSettings {
+        try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
+    }
+
+    @Test func theOldDefaultIsRaisedOnce() throws {
+        #expect(AppSettings().maxSnapshotsPerWorktree == 500)
+        #expect(try decode("{}").maxSnapshotsPerWorktree == 500)
+        // Saved by an older version, whose default was 200: read as saved, then raised.
+        var old = try decode(#"{"maxSnapshotsPerWorktree": 200}"#)
+        #expect(old.maxSnapshotsPerWorktree == 200 && old.snapshotDefaultsVersion == 1)
+        old.raiseOldDefaults()
+        #expect(old.maxSnapshotsPerWorktree == 500 && old.snapshotDefaultsVersion == 2)
+        // A number you chose stays.
+        var mine = try decode(#"{"maxSnapshotsPerWorktree": 300}"#)
+        mine.raiseOldDefaults()
+        #expect(mine.maxSnapshotsPerWorktree == 300)
+        // 200 chosen after the raise stays too.
+        var chosen = AppSettings()
+        chosen.maxSnapshotsPerWorktree = 200
+        var again = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(chosen))
+        again.raiseOldDefaults()
+        #expect(again.maxSnapshotsPerWorktree == 200)
+    }
+}

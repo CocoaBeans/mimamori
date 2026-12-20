@@ -262,3 +262,46 @@ struct InspectorIntegrationTests {
         #expect(!(await inspector.allIgnored(["ignored/a.txt", "src/app.py"])))
     }
 }
+
+extension InspectorIntegrationTests {
+    @Test func aSnapshotAfterAnEditNamesIt() async throws {
+        let box = try await makeSandbox()
+        defer { box.cleanup() }
+        let inspector = try await WorktreeInspector(git: box.git, worktree: box.repo, shadowIndexDirectory: box.indexDir)
+        let head = await box.git.revParse("HEAD", in: box.repo)
+        try box.write("src/app.py", "print('edited')\n")
+        let taken = try #require(try await inspector.takeSnapshot(stepID: "toolu_01ABC"))
+        #expect(taken.stepID == "toolu_01ABC" && taken.parentOID == head)
+
+        // Read back from git, as after a restart.
+        let listed = try #require(await inspector.snapshots().first)
+        #expect(listed.id == taken.id && listed.stepID == "toolu_01ABC" && listed.parentOID == head)
+
+        // One without an edit names none; an id can't smuggle a second line in.
+        try box.write("notes.txt", "more\n")
+        _ = try await inspector.takeSnapshot()
+        try box.write("notes.txt", "more still\n")
+        let odd = try #require(try await inspector.takeSnapshot(stepID: "call-1\nMimamori-Step: forged"))
+        #expect(odd.stepID == "call-1")
+        let all = await inspector.snapshots()
+        #expect(all.map(\.stepID) == ["call-1", nil, "toolu_01ABC"])
+    }
+
+    @Test func aSnapshotTakenFirstCanBeTiedToTheEdit() async throws {
+        let box = try await makeSandbox()
+        defer { box.cleanup() }
+        let inspector = try await WorktreeInspector(git: box.git, worktree: box.repo, shadowIndexDirectory: box.indexDir)
+        try box.write("src/app.py", "print('edited')\n")
+        let plain = try #require(try await inspector.takeSnapshot())
+        #expect(plain.stepID == nil)
+        // The edit's own snapshot finds nothing new, so the one taken is tied to it instead.
+        #expect(try await inspector.takeSnapshot(stepID: "e1") == nil)
+        let tagged = try await inspector.tagSnapshot(plain, stepID: "e1")
+        #expect(tagged.id == plain.id && tagged.treeOID == plain.treeOID && tagged.commitOID != plain.commitOID)
+        let listed = await inspector.snapshots()
+        #expect(listed.count == 1)
+        #expect(listed.first?.stepID == "e1" && listed.first?.parentOID == plain.parentOID)
+        // Its time comes from the ref's name, kept to the millisecond.
+        #expect(abs((listed.first?.date ?? .distantPast).timeIntervalSince(plain.date)) < 0.001)
+    }
+}

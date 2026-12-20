@@ -314,10 +314,12 @@ struct HelpTopic: Identifiable {
             markdown: """
             When a worktree changes, Mimamori records a snapshot: a commit object of the whole working tree, new files included, under `refs/monitor/` in the repository. It's never a branch, and your index and files are untouched. Discarding a hunk or a file takes one first, so you can get back what it threw away.
 
+            When an agent's hooks say it finished an edit, Mimamori takes a snapshot half a second later too, whatever the interval in Settings, so each edit has the files as it left them. Several edits in quick succession share one.
+
             Snapshots let you compare against any earlier moment (**Since Snapshot**, in the menu above the file list), and they keep the start marker across restarts. **Monitor › Take Snapshot Now** records one whenever you like.
 
             ## Settings › Snapshots
-            - Turn automatic snapshots off, or choose how often they're taken and how many each worktree keeps.
+            - Turn automatic snapshots off, or choose how often they're taken and how many each worktree keeps (500 unless you change it).
             - See how much disk space the selected worktree's snapshots use, and delete them all. git frees the space the next time it cleans up, by default after about two weeks.
             """),
 

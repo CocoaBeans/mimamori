@@ -133,7 +133,8 @@ final class AppModel {
 
     init() {
         let loaded = Persistence.state.load()
-        let persisted = loaded.state
+        var persisted = loaded.state
+        persisted.settings.raiseOldDefaults()
         self.persisted = persisted
         let notice = loaded.notice(stateFile: Persistence.stateURL)
         self.stateNotice = notice
@@ -1038,7 +1039,7 @@ final class AppModel {
     var worktreesNeedingAttention: [String] { agentHub.worktreesNeedingAttention }
 
     /// The steps and turns in `notes`, to the step log, whatever the feed shows. Paths inside the
-    /// worktree are kept relative to it.
+    /// worktree are kept relative to it. An edit that finished asks for a snapshot after it.
     private func recordSteps(of notes: [AgentNote], worktree: String) {
         var lines: [StepLogLine] = []
         for note in notes {
@@ -1046,6 +1047,9 @@ final class AppModel {
                 step.worktree = worktree
                 if let path = step.path, path.hasPrefix(worktree + "/") { step.path = String(path.dropFirst(worktree.count + 1)) }
                 lines.append(StepLogLine(step: step))
+                if step.category == .edit, step.outcome == .finished {
+                    sessions[worktree]?.snapshotAfterAgentEdit(stepID: step.callID, startedAt: step.startedAt)
+                }
             }
             if var turn = note.turn {
                 turn.worktree = worktree

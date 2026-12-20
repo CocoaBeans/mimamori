@@ -10,7 +10,10 @@ public struct AppSettings: Codable, Hashable, Sendable {
     public var backstopPollSeconds: Double = 600
     public var snapshotsEnabled: Bool = true
     public var snapshotMinimumIntervalSeconds: Double = 15
-    public var maxSnapshotsPerWorktree: Int = 200
+    public var maxSnapshotsPerWorktree: Int = 500
+    /// Which defaults the snapshot settings were last brought up to. 2: the cap went from 200 to
+    /// 500, as snapshots after each agent edit came in.
+    public var snapshotDefaultsVersion: Int = 2
     public var notificationsEnabled: Bool = false
     public var notifyMinimumSeverity: Severity = .warning
     public var showMenuBarExtra: Bool = true
@@ -72,6 +75,15 @@ public struct AppSettings: Codable, Hashable, Sendable {
 
     public init() {}
 
+    /// Brings settings an older version saved up to today's defaults, once. Settings are saved
+    /// whole, so an old default reads as if chosen: a cap of 200 is the old default, raised to
+    /// 500. Done after loading, not while decoding, so the file doesn't look half unreadable.
+    public mutating func raiseOldDefaults() {
+        guard snapshotDefaultsVersion < 2 else { return }
+        if maxSnapshotsPerWorktree == 200 { maxSnapshotsPerWorktree = 500 }
+        snapshotDefaultsVersion = 2
+    }
+
     // Tolerate older/newer files: a key that is missing or can't be read keeps its default.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -83,6 +95,8 @@ public struct AppSettings: Codable, Hashable, Sendable {
         snapshotsEnabled = c.decode(.snapshotsEnabled, or: defaults.snapshotsEnabled)
         snapshotMinimumIntervalSeconds = c.decode(.snapshotMinimumIntervalSeconds, or: defaults.snapshotMinimumIntervalSeconds)
         maxSnapshotsPerWorktree = c.decode(.maxSnapshotsPerWorktree, or: defaults.maxSnapshotsPerWorktree)
+        // A file with a snapshot cap but no version was saved before the version was kept.
+        snapshotDefaultsVersion = c.decode(.snapshotDefaultsVersion, or: c.contains(.maxSnapshotsPerWorktree) ? 1 : defaults.snapshotDefaultsVersion)
         notificationsEnabled = c.decode(.notificationsEnabled, or: defaults.notificationsEnabled)
         notifyMinimumSeverity = c.decode(.notifyMinimumSeverity, or: defaults.notifyMinimumSeverity)
         showMenuBarExtra = c.decode(.showMenuBarExtra, or: defaults.showMenuBarExtra)
