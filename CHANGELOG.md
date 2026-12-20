@@ -38,6 +38,11 @@ the ones the update window and the release page show, are in [docs/releases](doc
   turn's prompt and the turn's other steps; arrow keys go step by step, ⇧ turn by turn, and the
   key under the tracks counts what is in view
   ([#152](https://github.com/CocoaBeans/mimamori/pull/152)).
+- **The files at any moment of the Timeline**: snapshots get a row of their own under the
+  agents' steps, ◆ for each and ⚑ for the start marker, and the window shows the worktree's files
+  as the playhead's snapshot has them, with each file's diff: what changed at that step, or
+  everything up to it since HEAD then, the start marker or the branch point. ⌥← and ⌥→ go from
+  snapshot to snapshot ([#153](https://github.com/CocoaBeans/mimamori/pull/153)).
 
 ### Changed
 
