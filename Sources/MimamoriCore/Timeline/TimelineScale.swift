@@ -48,10 +48,11 @@ public struct TimelineScale: Sendable, Equatable {
         }
     }
 
-    static func merge(_ ranges: [ClosedRange<Date>]) -> [ClosedRange<Date>] {
+    /// Joins ranges that overlap, or that are no more than `gap` seconds apart.
+    static func merge(_ ranges: [ClosedRange<Date>], within gap: TimeInterval = 0) -> [ClosedRange<Date>] {
         var merged: [ClosedRange<Date>] = []
         for range in ranges.sorted(by: { $0.lowerBound < $1.lowerBound }) {
-            if let last = merged.last, range.lowerBound <= last.upperBound {
+            if let last = merged.last, range.lowerBound.timeIntervalSince(last.upperBound) <= gap {
                 merged[merged.count - 1] = last.lowerBound...max(last.upperBound, range.upperBound)
             } else {
                 merged.append(range)
@@ -94,9 +95,23 @@ public struct TimelineScale: Sendable, Equatable {
 }
 
 extension TimelineHistory {
-    /// The step running at `date`; of several, the one that started last.
+    /// The step running at `date`; of several, the one that started last. Steps are in order of
+    /// their start, so only those that began within the longest finished step's length are looked
+    /// at, and then the few still running.
     public func step(at date: Date, now: Date) -> TimelineStep? {
-        steps.last { $0.startedAt <= date && date <= $0.end(now: now) }
+        var low = 0, high = steps.count
+        while low < high {
+            let mid = (low + high) / 2
+            if steps[mid].startedAt <= date { low = mid + 1 } else { high = mid }
+        }
+        let earliest = date.addingTimeInterval(-longestSettled)
+        var index = low - 1
+        while index >= 0, steps[index].startedAt >= earliest {
+            if date <= steps[index].end(now: now) { return steps[index] }
+            index -= 1
+        }
+        // A step still open may have begun before any finished one could reach.
+        return runningSteps.last { $0.startedAt <= date && date <= $0.end(now: now) }
     }
 
     /// The last step that started before `date`.

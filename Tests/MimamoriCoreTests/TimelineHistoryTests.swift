@@ -215,3 +215,42 @@ struct TimelinePlayheadTests {
         #expect(TimelineBaseline(matching: .branchPoint) == .sinceBranchPoint)
     }
 }
+
+extension TimelineHistoryTests {
+    @Test func joinedBusyStretchesFoldAsEveryStepWould() {
+        // Steps a few seconds apart, then a long quiet, then more.
+        var lines: [StepLogLine] = []
+        var raw: [ClosedRange<Date>] = []
+        for index in 0..<40 {
+            let from = Double(index) * 7 + (index >= 20 ? 5_000 : 0)
+            lines.append(step("s\(index)", "Read", from: from, to: from + 2))
+            raw.append(at(from)...at(from + 2))
+        }
+        let history = TimelineHistory(lines: lines)
+        #expect(history.busy(now: at(6_000)).count == 2)
+        let joined = TimelineScale(start: at(0), end: at(6_000), busy: history.busy(now: at(6_000)), pointsPerSecond: 3)
+        let everyStep = TimelineScale(start: at(0), end: at(6_000), busy: raw, pointsPerSecond: 3)
+        #expect(joined.folds.map(\.start) == everyStep.folds.map(\.start))
+        #expect(joined.totalWidth == everyStep.totalWidth)
+        for seconds in stride(from: 0.0, through: 6_000, by: 37) {
+            #expect(abs(joined.x(for: at(seconds)) - everyStep.x(for: at(seconds))) < 0.001)
+        }
+    }
+}
+
+extension TimelineHistoryTests {
+    @Test func theStepAtAMomentIsTheLatestStartedThatCoversIt() {
+        let open = AgentToolCall(id: "open", toolName: "Bash", summary: nil, filePath: nil, startedAt: at(0))
+        let history = TimelineHistory(lines: [
+            step("long", "Bash", from: 10, to: 40), step("short", "Read", from: 20, to: 22),
+            step("late", "Edit", from: 100, to: 101),
+        ], live: [TimelineLiveCall(sessionID: "s1", agent: "claude", call: open, waiting: false)])
+        #expect(history.step(at: at(21), now: at(200))?.id == "short")
+        #expect(history.step(at: at(30), now: at(200))?.id == "long")
+        // Between finished steps, the call open since the start still covers it.
+        #expect(history.step(at: at(60), now: at(200))?.id == "open")
+        #expect(history.step(at: at(100.5), now: at(200))?.id == "late")
+        let closed = TimelineHistory(lines: [step("a", "Read", from: 10, to: 12)])
+        #expect(closed.step(at: at(50), now: at(60)) == nil && closed.step(at: at(5), now: at(60)) == nil)
+    }
+}

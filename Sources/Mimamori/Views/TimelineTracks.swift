@@ -446,11 +446,16 @@ struct TimelineOverview: View {
                 context.fill(Path(CGRect(x: fold.x, y: 0, width: fold.width, height: size.height)),
                              with: .color(Color.secondary.opacity(0.12)))
             }
+            // A week of steps is thousands of marks a point or two apart: one that ends inside the
+            // last of its colour drawn would add nothing.
+            var drawnUntil: [Color: Double] = [:]
             for step in history.steps {
                 let from = scale.x(for: step.startedAt)
-                let width = max(1, scale.x(for: step.end(now: now)) - from)
+                let to = max(from + 1, scale.x(for: step.end(now: now)))
                 let color = step.didFail ? Color.red : step.waiting ? Color.orange : step.category.timelineColor
-                context.fill(Path(CGRect(x: from, y: 6, width: width, height: size.height - 12)), with: .color(color))
+                if let until = drawnUntil[color], to <= until { continue }
+                drawnUntil[color] = to
+                context.fill(Path(CGRect(x: from, y: 6, width: to - from, height: size.height - 12)), with: .color(color))
             }
             let from = scale.x(for: visible.lowerBound)
             let box = CGRect(x: from, y: 1, width: max(4, scale.x(for: visible.upperBound) - from), height: size.height - 2)

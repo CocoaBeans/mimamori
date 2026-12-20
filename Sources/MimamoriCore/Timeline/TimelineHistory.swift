@@ -78,6 +78,13 @@ public struct TimelineHistory: Sendable, Equatable {
     public private(set) var turns: [TimelineTurn] = []
     /// Oldest first, the start marker among them.
     public private(set) var snapshots: [SnapshotRecord] = []
+    /// When finished steps ran and snapshots were taken, with quiets too short to fold already
+    /// joined: a week of steps makes a few dozen stretches, not thousands to merge on every redraw.
+    private(set) var settledBusy: [ClosedRange<Date>] = []
+    /// Steps still running, whose ends move with now.
+    private(set) var runningSteps: [TimelineStep] = []
+    /// The longest a finished step ran, which bounds how far back one can still cover a moment.
+    private(set) var longestSettled: TimeInterval = 0
 
     public init(lines: [StepLogLine], live: [TimelineLiveCall] = [], snapshots: [SnapshotRecord] = []) {
         self.snapshots = snapshots.sorted { ($0.date, $0.id) < ($1.date, $1.id) }
@@ -122,6 +129,12 @@ public struct TimelineHistory: Sendable, Equatable {
             lane.subagents.append(agentID)
             lanesByID[step.laneID] = lane
         }
+        runningSteps = steps.filter(\.isRunning)
+        longestSettled = steps.reduce(0) { longest, step in
+            max(longest, step.finishedAt.map { $0.timeIntervalSince(step.startedAt) } ?? 0)
+        }
+        let settled = steps.compactMap { step in step.finishedAt.map { step.startedAt...max($0, step.startedAt) } }
+        settledBusy = TimelineScale.merge(settled + self.snapshots.map { $0.date...$0.date }, within: TimelineScale.foldAfter)
         turns = Self.mergeTurns(turnRecords)
         lanes = laneOrder.compactMap { lanesByID[$0] }
             .sorted { (firstSeen[$0.id] ?? .distantFuture) < (firstSeen[$1.id] ?? .distantFuture) }
@@ -176,6 +189,6 @@ public struct TimelineHistory: Sendable, Equatable {
 
     /// The stretches when a step ran, and the moments of snapshots, for folding the gaps between.
     public func busy(now: Date) -> [ClosedRange<Date>] {
-        steps.map { $0.startedAt...$0.end(now: now) } + snapshots.map { $0.date...$0.date }
+        settledBusy + runningSteps.map { $0.startedAt...$0.end(now: now) }
     }
 }

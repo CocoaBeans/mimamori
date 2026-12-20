@@ -207,15 +207,19 @@ struct WorktreeTimelineView: View {
         history = TimelineHistory(lines: lines, live: liveCalls, snapshots: session.snapshots)
     }
 
-    /// Once a second: the clock, the calls still open, and the playhead while it follows now.
+    /// Once a second: the calls still open, the clock, and the playhead while it follows now.
+    /// Scrubbed back with nothing running, nothing on screen moves, so the clock (and with it the
+    /// whole window) moves on only every half minute.
     private func tick() async {
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(1))
-            now = Date()
             let calls = model.agentHub.liveCalls(in: worktree)
             if calls != liveCalls {
                 liveCalls = calls
                 rebuild()
+            }
+            if live || !liveCalls.isEmpty || Date().timeIntervalSince(now) >= 30 {
+                now = Date()
             }
             if live {
                 playhead = now

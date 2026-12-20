@@ -77,6 +77,8 @@ Git clients are built for committing. When an agent is editing on your behalf, y
 
 <p align="center"><img src="docs/mimamori-agents.png" width="460" alt="The Agents window: Codex waiting for permission to run a migration, Claude Code working through its steps, Gemini CLI ready for its next prompt, and Cursor's ended session folded away, each card led by its project's icon, with its task, turn timeline, latest steps and files"></p>
 
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/mimamori-timeline-dark.png"><img src="docs/mimamori-timeline.png" width="720" alt="The Timeline window for a worktree's feature/login branch: Claude Code's and Codex's steps along time with a subagent's row and three folded quiets, the snapshots in a row beneath with the playhead's in blue, the key with counts, and below the Edit at the playhead in its turn's list of steps beside the files after that step, with the diff that added mutating to Session.swift"></picture></p>
+
 - **Follows subagents and background work.** When Claude Code hands work to subagents and stops, its agent moves to Waiting on tasks, "waiting on 2 subagents", and "finished a turn" waits for the last. Its card and banner list each subagent's kind, task, steps and latest step, and commands it left running in the background, with how each ended. See [Subagents](#subagents).
 
 - **Puts idle agents to sleep, if you let it.** Off until you turn it on in Settings › General › Sleeping agents. An agent waiting for your next prompt still holds hundreds of megabytes; the moon in its banner, or **Put … to Sleep…** in the worktree's context menu, stops it and keeps its session.
@@ -535,7 +537,6 @@ The [roadmap](ROADMAP.md) lists what is planned. The larger pieces have plans of
 - A Live Activity for the App Store version of the iPhone companion ([iphone-companion.md](docs/plans/iphone-companion.md)). Builds of your own have it already; notifications while the app is closed come through iCloud.
 - Sending review notes to the agent, which picks them up through its hooks, rather than copying them as a prompt ([review-notes.md](docs/plans/review-notes.md)).
 - A history of agent sessions per worktree: what each was asked, what it changed, and a command to resume it ([session-history.md](docs/plans/session-history.md)).
-- A Timeline window per worktree: every agent's steps and the worktree's snapshots along time, with a playhead to drag back to any moment and see the step and the files as they were then, and a key to the timeline's colours ([timeline.md](docs/plans/timeline.md)).
 
 ## Contributing
 
