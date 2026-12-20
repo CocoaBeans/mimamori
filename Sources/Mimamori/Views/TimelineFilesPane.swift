@@ -14,15 +14,27 @@ struct TimelineFilesPane: View {
     /// The baseline "All changes up to here" uses, kept while you switch back and forth.
     @Binding var baseline: TimelineBaseline
 
-    /// Where the snapshot's HEAD left the default branch, looked up when that's the baseline.
-    @State private var branchPoint: String?
+    /// Where a snapshot's HEAD left the default branch, looked up when that's the baseline.
+    @State private var branchPoint: FoundBranchPoint?
     @State private var changes: [FileChange] = []
     @State private var loadedKey: String?
     @State private var errorText: String?
     @State private var selection: String?
 
+    private struct FoundBranchPoint: Equatable {
+        var parent: String
+        var point: String?
+    }
+
+    /// The branch point is the baseline, and the one for this snapshot's HEAD is still being found.
+    private var findingBranchPoint: Bool {
+        guard compare == .upToHere(.sinceBranchPoint), let parent = files?.snapshot.parentOID else { return false }
+        return branchPoint?.parent != parent
+    }
+
     private var comparison: TimelineComparison? {
-        files.map { history.comparison(for: $0.snapshot, compare: compare, branchPoint: branchPoint) }
+        guard !findingBranchPoint else { return nil }
+        return files.map { history.comparison(for: $0.snapshot, compare: compare, branchPoint: branchPoint?.point) }
     }
 
     private var comparisonKey: String {
@@ -40,7 +52,9 @@ struct TimelineFilesPane: View {
         }
         .task(id: "\(files?.snapshot.parentOID ?? "")|\(compare == .upToHere(.sinceBranchPoint))") {
             guard compare == .upToHere(.sinceBranchPoint), let parent = files?.snapshot.parentOID else { return }
-            branchPoint = await session.branchPoint(of: parent)
+            let point = await session.branchPoint(of: parent)
+            guard !Task.isCancelled else { return }
+            branchPoint = FoundBranchPoint(parent: parent, point: point)
         }
         .task(id: comparisonKey) { await load() }
     }
@@ -93,7 +107,7 @@ struct TimelineFilesPane: View {
             return history.snapshots.first.map { "The oldest snapshot kept is from \(Format.dateTime.string(from: $0.date))." }
         }
         if files.snapshot.isStart { return "The start marker" }
-        guard loadedKey == comparisonKey, comparison?.unavailableReason == nil else { return nil }
+        guard !findingBranchPoint, loadedKey == comparisonKey, comparison?.unavailableReason == nil else { return nil }
         let added = changes.totalAdditions, removed = changes.totalDeletions
         let count = changes.count == 1 ? "1 file" : "\(changes.count) files"
         return "\(count) · +\(added) −\(removed)"
@@ -105,6 +119,8 @@ struct TimelineFilesPane: View {
         if files == nil {
             ContentUnavailableView("No Snapshot This Early", systemImage: "camera",
                                    description: Text("Mimamori keeps the latest snapshots of each worktree. Move the playhead later to see the files."))
+        } else if findingBranchPoint {
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let reason = comparison?.unavailableReason {
             ContentUnavailableView("Nothing to Compare", systemImage: "arrow.left.arrow.right", description: Text(reason))
         } else if let errorText {

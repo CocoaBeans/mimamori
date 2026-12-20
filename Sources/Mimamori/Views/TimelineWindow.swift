@@ -52,6 +52,10 @@ struct WorktreeTimelineView: View {
     @State private var history = TimelineHistory(lines: [])
     @State private var liveCalls: [TimelineLiveCall] = []
     @State private var lanesInTurn: Set<String> = []
+    /// The lines kept so far, and how many of the model's recorded lines have been looked at.
+    @State private var seenLines = Set<StepLogLine>()
+    @State private var takenLines = 0
+    @State private var rebuildPending = false
     @State private var now = Date()
     @State private var pointsPerSecond = 2.0
     /// The moment at the tracks' left edge.
@@ -96,10 +100,10 @@ struct WorktreeTimelineView: View {
         .task { await load() }
         .task { await tick() }
         .onChange(of: model.timelineLines[worktree]?.count) { _, _ in
-            lines = merged(lines, model.timelineLines[worktree] ?? [])
-            rebuild()
+            takeNewLines()
+            requestRebuild()
         }
-        .onChange(of: session.snapshots) { _, _ in rebuild() }
+        .onChange(of: session.snapshots) { _, _ in requestRebuild() }
         .onChange(of: model.timelineFocus[worktree]) { _, focus in
             if let focus { show(focus) }
         }
@@ -201,7 +205,31 @@ struct WorktreeTimelineView: View {
     /// Steps and turns in order, each once.
     private func merged(_ first: [StepLogLine], _ second: [StepLogLine]) -> [StepLogLine] {
         var seen = Set<StepLogLine>()
-        return (first + second).filter { seen.insert($0).inserted }
+        let lines = (first + second).filter { seen.insert($0).inserted }
+        seenLines = seen
+        takenLines = second.count
+        return lines
+    }
+
+    /// The lines recorded since the last look, each once: the model only appends to them.
+    private func takeNewLines() {
+        let recorded = model.timelineLines[worktree] ?? []
+        if recorded.count < takenLines { takenLines = 0 }
+        guard recorded.count > takenLines else { return }
+        lines += recorded[takenLines...].filter { seenLines.insert($0).inserted }
+        takenLines = recorded.count
+    }
+
+    /// Rebuilds soon, once for however many steps come in meanwhile: an agent's quick calls come
+    /// several a second, and each rebuild goes through the whole history.
+    private func requestRebuild() {
+        guard !rebuildPending else { return }
+        rebuildPending = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            rebuildPending = false
+            rebuild()
+        }
     }
 
     private func rebuild() {

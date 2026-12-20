@@ -121,6 +121,12 @@ struct TimelineTracks: View {
         }
         .onAppear { focused = true }
         .onDisappear { stopScrollMonitor() }
+        .onChange(of: scrollsVertically) {
+            // The monitor holds the value it was made with.
+            guard hovering else { return }
+            stopScrollMonitor()
+            startScrollMonitor()
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Timeline")
         .accessibilityValue(accessibilityValue)
@@ -407,25 +413,36 @@ private struct TimelineWaitingLayer: View {
     let leftX: Double
     let rows: TimelineRows
     let now: Date
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var dimmed = false
 
     var body: some View {
         let waiting = history.steps.filter(\.waiting)
         if !waiting.isEmpty {
-            Canvas { context, _ in
-                for step in waiting {
-                    guard let row = rows.row(for: step) else { continue }
-                    let rect = TimelineTracks.rect(for: step, row: row, now: now) { CGFloat(scale.x(for: $0) - leftX) }
-                    TurnTimelineStrip.drawWaiting(rect, in: &context)
+            // Made afresh each time something waits, so each wait pulses from the start.
+            Pulsing {
+                Canvas { context, _ in
+                    for step in waiting {
+                        guard let row = rows.row(for: step) else { continue }
+                        let rect = TimelineTracks.rect(for: step, row: row, now: now) { CGFloat(scale.x(for: $0) - leftX) }
+                        TurnTimelineStrip.drawWaiting(rect, in: &context)
+                    }
                 }
             }
-            .opacity(dimmed ? 0.35 : 1)
             .allowsHitTesting(false)
-            .onAppear {
-                guard !reduceMotion else { return }
-                withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { dimmed = true }
-            }
+        }
+    }
+
+    private struct Pulsing<Content: View>: View {
+        @ViewBuilder let content: Content
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @State private var dimmed = false
+
+        var body: some View {
+            content
+                .opacity(dimmed ? 0.35 : 1)
+                .onAppear {
+                    guard !reduceMotion else { return }
+                    withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { dimmed = true }
+                }
         }
     }
 }
