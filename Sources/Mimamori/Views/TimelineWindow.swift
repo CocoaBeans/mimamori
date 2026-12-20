@@ -86,12 +86,14 @@ struct WorktreeTimelineView: View {
                             playhead = step.startedAt
                             keepInView(step.startedAt)
                         })
-                        .frame(minWidth: 240, idealWidth: 300, maxWidth: 420)
+                        .frame(minWidth: 240, idealWidth: 300, maxWidth: 420, maxHeight: .infinity, alignment: .top)
                         TimelineFilesPane(session: session, history: history, files: files,
                                           compare: $compare, baseline: $baseline)
-                            .frame(minWidth: 420)
+                            .frame(minWidth: 420, maxHeight: .infinity, alignment: .top)
                     }
-                    .frame(minHeight: 220, idealHeight: 320)
+                    // The rest of the window, whatever the panes show: "No Turn Here" alone has
+                    // no height of its own to stretch, and the split would shrink to its ideal.
+                    .frame(minHeight: 220, idealHeight: 320, maxHeight: .infinity)
                 }
             }
         }

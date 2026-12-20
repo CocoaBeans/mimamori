@@ -48,7 +48,9 @@ struct TimelineFilesPane: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
             Divider()
+            // A message, like a list, takes the space under the header.
             content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .task(id: "\(files?.snapshot.parentOID ?? "")|\(compare == .upToHere(.sinceBranchPoint))") {
             guard compare == .upToHere(.sinceBranchPoint), let parent = files?.snapshot.parentOID else { return }

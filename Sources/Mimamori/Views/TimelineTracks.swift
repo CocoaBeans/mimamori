@@ -601,6 +601,7 @@ struct TimelineStepPane: View {
         } else {
             ContentUnavailableView("No Turn Here", systemImage: "text.bubble",
                                    description: Text("Move the playhead onto a turn's shaded band to list its steps."))
+                .frame(maxHeight: .infinity)
         }
     }
 
