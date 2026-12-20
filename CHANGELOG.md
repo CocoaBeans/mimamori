@@ -8,6 +8,8 @@ the ones the update window and the release page show, are in [docs/releases](doc
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-20
+
 ### Added
 
 - **Haptics on the iPhone while it's open**: turn on **Haptics while Mimamori is open** in the
@@ -51,7 +53,7 @@ the ones the update window and the release page show, are in [docs/releases](doc
   version shows at the bottom ([#145](https://github.com/CocoaBeans/mimamori/pull/145)).
 - **Every agent step is saved**: `steps.jsonl`, beside the activity feed in
   `~/Library/Application Support/Mimamori/`, keeps each tool call hooks report (its tool, what it
-  acted on, when and how it ended) and each turn's prompt, for the coming Timeline window. It's
+  acted on, when and how it ended) and each turn's prompt, for the Timeline window. It's
   kept as long as the activity, and clearing the feed clears it
   ([#150](https://github.com/CocoaBeans/mimamori/pull/150)).
 - **A snapshot after each agent edit**: when an agent's hooks say it finished an edit, Mimamori
@@ -463,7 +465,8 @@ the ones the update window and the release page show, are in [docs/releases](doc
   Markdown.
 - Automatic updates through Sparkle.
 
-[Unreleased]: https://github.com/CocoaBeans/mimamori/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/CocoaBeans/mimamori/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/CocoaBeans/mimamori/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/CocoaBeans/mimamori/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/CocoaBeans/mimamori/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/CocoaBeans/mimamori/compare/v1.6.0...v1.6.1
