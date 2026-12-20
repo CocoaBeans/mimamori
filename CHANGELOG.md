@@ -43,6 +43,10 @@ the ones the update window and the release page show, are in [docs/releases](doc
   acted on, when and how it ended) and each turn's prompt, for the coming Timeline window. It's
   kept as long as the activity, and clearing the feed clears it
   ([#150](https://github.com/CocoaBeans/mimamori/pull/150)).
+- **A snapshot after each agent edit**: when an agent's hooks say it finished an edit, Mimamori
+  takes a snapshot half a second later, whatever the interval, so each edit has the files as it
+  left them; a quick burst of edits shares one. Each worktree now keeps 500 snapshots, up from
+  200; a limit you set yourself stays ([#151](https://github.com/CocoaBeans/mimamori/pull/151)).
 
 ### Fixed
 
