@@ -285,8 +285,11 @@ final class StatusBoardServer {
             finish(StatusBoardResponse.redirect(to: location).data(includingBody: body), on: connection)
         case .notFound:
             finish(StatusBoardResponse.plain(.notFound).data(includingBody: body), on: connection)
-        case .methodNotAllowed:
-            finish(StatusBoardResponse.plain(.methodNotAllowed).data(includingBody: body), on: connection)
+        case .challenge, .answer:
+            // No browser can be paired to answer yet, so these are as missing as any other path.
+            finish(StatusBoardResponse.plain(.notFound).data(includingBody: body), on: connection)
+        case .methodNotAllowed(let allow):
+            finish(StatusBoardResponse.methodNotAllowed(allow: allow).data(includingBody: body), on: connection)
         }
     }
 

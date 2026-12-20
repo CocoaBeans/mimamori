@@ -1,21 +1,26 @@
 import Foundation
 
-/// A request to the status board: the method and path of its request line, and its headers.
+/// A request to the status board: the method and path of its request line, its headers, and for
+/// a POST its body.
 ///
 /// The board serves a page to a browser on the local network, such as an old iPad that can't run
-/// the companion. It answers GET and HEAD only, one request per connection, so a request ends at
-/// the blank line after its headers, and anything sent after that is ignored.
+/// the companion. It answers GET and HEAD, and POST for answers from a paired browser, one request
+/// per connection: a request ends at the blank line after its headers, or for a POST once its
+/// `Content-Length` of body has come, and anything sent after that is ignored.
 public struct StatusBoardRequest: Sendable, Equatable {
     public var method: String
     /// The path, without the query. Percent escapes stay as sent: no file the board serves needs one.
     public var path: String
     /// Header names in lowercase. A repeated header keeps its last value.
     public var headers: [String: String]
+    /// A POST's body; empty for the other methods, whatever they send.
+    public var body: Data
 
-    public init(method: String, path: String, headers: [String: String] = [:]) {
+    public init(method: String, path: String, headers: [String: String] = [:], body: Data = Data()) {
         self.method = method
         self.path = path
         self.headers = headers
+        self.body = body
     }
 }
 
@@ -24,8 +29,13 @@ public enum StatusBoardStatus: Int, Sendable {
     case ok = 200
     case movedPermanently = 301
     case badRequest = 400
+    case forbidden = 403
     case notFound = 404
     case methodNotAllowed = 405
+    case conflict = 409
+    case lengthRequired = 411
+    case contentTooLarge = 413
+    case unsupportedMediaType = 415
     case headersTooLarge = 431
 
     public var reason: String {
@@ -33,8 +43,13 @@ public enum StatusBoardStatus: Int, Sendable {
         case .ok: "OK"
         case .movedPermanently: "Moved Permanently"
         case .badRequest: "Bad Request"
+        case .forbidden: "Forbidden"
         case .notFound: "Not Found"
         case .methodNotAllowed: "Method Not Allowed"
+        case .conflict: "Conflict"
+        case .lengthRequired: "Length Required"
+        case .contentTooLarge: "Content Too Large"
+        case .unsupportedMediaType: "Unsupported Media Type"
         case .headersTooLarge: "Request Header Fields Too Large"
         }
     }
@@ -53,6 +68,9 @@ public struct StatusBoardRequestReader: Sendable {
     /// Far more than a browser sends for a GET (about a kilobyte), so a longer head is refused
     /// rather than held.
     public static let defaultLimit = 16 * 1024
+    /// The most a POST may carry. An answer is a few hundred bytes, and answers to an agent's
+    /// questions a few kilobytes.
+    public static let bodyLimit = 16 * 1024
 
     private var buffer = Data()
     private let limit: Int
@@ -69,7 +87,18 @@ public struct StatusBoardRequestReader: Sendable {
             return buffer.count > limit ? .invalid(.headersTooLarge) : .needMore
         }
         guard end <= limit else { return .invalid(.headersTooLarge) }
-        return Self.parse(buffer.prefix(end))
+        let head = Self.parse(buffer.prefix(end))
+        guard case .request(var request) = head, request.method == "POST" else { return head }
+        // The body is as long as Content-Length says: a browser's fetch always sends one, and
+        // never chunks a body it has whole.
+        guard request.headers["transfer-encoding"] == nil, let text = request.headers["content-length"],
+              !text.isEmpty, text.allSatisfy({ $0.isASCII && $0.isNumber }), let length = Int(text) else {
+            return .invalid(.lengthRequired)
+        }
+        guard length <= Self.bodyLimit else { return .invalid(.contentTooLarge) }
+        guard buffer.count - end >= length else { return .needMore }
+        request.body = buffer.subdata(in: end..<(end + length))
+        return .request(request)
     }
 
     /// Where the head ends: just past its blank line. Lines end in CRLF, or in LF alone from a

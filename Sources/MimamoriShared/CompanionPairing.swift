@@ -85,9 +85,12 @@ public struct CompanionKeychain: Sendable {
     public static let standard = CompanionKeychain(service: "com.kevinross.Mimamori.companion")
 
     public let service: String
+    /// What Keychain Access lists each secret as.
+    public let label: String
 
-    public init(service: String) {
+    public init(service: String, label: String = "Mimamori companion pairing") {
         self.service = service
+        self.label = label
     }
 
     private func query(_ identity: String? = nil) -> [String: Any] {
@@ -101,7 +104,7 @@ public struct CompanionKeychain: Sendable {
         SecItemDelete(query(key.identity) as CFDictionary)
         var item = query(key.identity)
         item[kSecValueData as String] = key.secret
-        item[kSecAttrLabel as String] = "Mimamori companion pairing"
+        item[kSecAttrLabel as String] = label
         // Readable after the first unlock, so a phone staying connected in the background can
         // reconnect while it's locked.
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly

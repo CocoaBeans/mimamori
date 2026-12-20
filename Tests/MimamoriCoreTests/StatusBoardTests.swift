@@ -97,7 +97,7 @@ struct StatusBoardRouteTests {
         let id = StatusBoardAgentID.make(for: "/Users/me/repos/web", key: key)
         #expect(route("/b/\(key)/actions/\(id)") == .actions(id: id))
         #expect(route("/b/\(key)/actions/\(id)", "HEAD") == .actions(id: id))
-        #expect(route("/b/\(key)/actions/\(id)", "POST") == .methodNotAllowed)
+        #expect(route("/b/\(key)/actions/\(id)", "POST") == .methodNotAllowed(allow: "GET, HEAD"))
         #expect(route("/b/AbCdEfGhIjKlMnOq/actions/\(id)") == .notFound)
         // Only what an id looks like is looked up.
         for bad in ["", "0123", id.uppercased(), id + "0", String(id.dropLast()) + "g", "../../../etc/passw"] {
@@ -140,8 +140,11 @@ struct StatusBoardRouteTests {
     }
 
     @Test func refusesMethodsOtherThanGetAndHead() {
-        #expect(route("/b/\(key)/agents.json", "POST") == .methodNotAllowed)
-        #expect(route("/b/\(key)/", "DELETE") == .methodNotAllowed)
+        #expect(route("/b/\(key)/agents.json", "POST") == .methodNotAllowed(allow: "GET, HEAD"))
+        #expect(route("/b/\(key)/", "DELETE") == .methodNotAllowed(allow: "GET, HEAD"))
+        #expect(route("/b/\(key)", "POST") == .methodNotAllowed(allow: "GET, HEAD"))
+        // A method on a path that isn't there says nothing of which methods the board takes.
+        #expect(route("/b/\(key)/server.py", "POST") == .notFound)
     }
 
     @Test func servesNothingElse() {
@@ -215,6 +218,9 @@ struct StatusBoardResponseTests {
         #expect(refused.hasPrefix("HTTP/1.1 405 Method Not Allowed\r\n"))
         #expect(refused.contains("\r\nAllow: GET, HEAD\r\n"))
         #expect(refused.hasSuffix("\r\n\r\nMethod Not Allowed\n"))
+        let readOnly = text(StatusBoardResponse.methodNotAllowed(allow: "POST").data())
+        #expect(readOnly.contains("\r\nAllow: POST\r\n"))
+        #expect(!readOnly.contains("GET, HEAD"))
     }
 
     @Test func opensAnEventStreamThatStaysOpen() {

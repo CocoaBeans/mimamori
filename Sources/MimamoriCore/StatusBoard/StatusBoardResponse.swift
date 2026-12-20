@@ -42,8 +42,21 @@ public struct StatusBoardResponse: Sendable, Equatable {
     public static func plain(_ status: StatusBoardStatus) -> StatusBoardResponse {
         let body = Data((status.reason + "\n").utf8)
         var headers = [Header("Content-Type", "text/plain; charset=utf-8")]
-        if status == .methodNotAllowed { headers.append(Header("Allow", "GET, HEAD")) }
+        if status == .methodNotAllowed { headers.append(Header("Allow", StatusBoardRoute.readMethods)) }
         return StatusBoardResponse(status: status, headers: headers, body: body)
+    }
+
+    /// 405, naming the methods the path does take.
+    public static func methodNotAllowed(allow: String) -> StatusBoardResponse {
+        var response = plain(.methodNotAllowed)
+        response.headers = response.headers.map { $0.name == "Allow" ? Header("Allow", allow) : $0 }
+        return response
+    }
+
+    /// `value` as JSON, for what the page posts: a nonce, or how its answer went.
+    public static func json<Value: Encodable>(_ value: Value, status: StatusBoardStatus = .ok) -> StatusBoardResponse {
+        let body = (try? StatusBoardPayload.encoder.encode(value)) ?? Data("{}".utf8)
+        return StatusBoardResponse(status: status, headers: [Header("Content-Type", "application/json")], body: body)
     }
 
     public static func redirect(to location: String) -> StatusBoardResponse {

@@ -33,10 +33,19 @@ public enum StatusBoardRoute: Sendable, Equatable {
     case events
     /// One agent's list of actions, as `StatusBoardActions`, by its id (`StatusBoardAgentID`).
     case actions(id: String)
+    /// A nonce for a paired browser's next answer, by POST (`StatusBoardNonces`).
+    case challenge
+    /// A paired browser's answer to a request waiting for you, by POST (`StatusBoardAnswer`).
+    case answer
     /// `/b/<key>` without its slash: the page's relative links need it.
     case redirect(to: String)
     case notFound
-    case methodNotAllowed
+    /// The path is there, but not for this method; `allow` lists the methods it takes.
+    case methodNotAllowed(allow: String)
+
+    /// What the page reads takes GET and HEAD; what it sends, POST.
+    public static let readMethods = "GET, HEAD"
+    public static let sendMethods = "POST"
 
     /// The board's path for `key`, which its link ends with.
     public static func path(forKey key: String) -> String {
@@ -63,32 +72,32 @@ public enum StatusBoardRoute: Sendable, Equatable {
             self = .notFound
             return
         }
-        guard method == "GET" || method == "HEAD" else {
-            self = .methodNotAllowed
-            return
-        }
-        guard segments.count > 3 else {
-            self = .redirect(to: Self.path(forKey: key))
-            return
-        }
-        if segments.count == 5, segments[3] == "actions", StatusBoardAgentID.isValid(String(segments[4])) {
-            self = .actions(id: String(segments[4]))
-            return
-        }
-        guard segments.count == 4 else {
+        let target = Self.target(segments.dropFirst(3), key: key)
+        switch target {
+        case .notFound:
             self = .notFound
-            return
-        }
-        switch segments[3] {
-        case "": self = .file(.page)
-        case "agents.json": self = .agents
-        case "events": self = .events
+        case .challenge, .answer:
+            self = method == "POST" ? target : .methodNotAllowed(allow: Self.sendMethods)
         default:
-            if let file = StatusBoardFile(rawValue: String(segments[3])) {
-                self = .file(file)
-            } else {
-                self = .notFound
-            }
+            self = method == "GET" || method == "HEAD" ? target : .methodNotAllowed(allow: Self.readMethods)
+        }
+    }
+
+    /// What the path after `/b/<key>` names, whatever the method.
+    private static func target(_ rest: ArraySlice<Substring>, key: String) -> StatusBoardRoute {
+        let rest = Array(rest)
+        if rest.isEmpty { return .redirect(to: path(forKey: key)) }
+        if rest.count == 2, rest[0] == "actions", StatusBoardAgentID.isValid(String(rest[1])) {
+            return .actions(id: String(rest[1]))
+        }
+        guard rest.count == 1 else { return .notFound }
+        switch rest[0] {
+        case "": return .file(.page)
+        case "agents.json": return .agents
+        case "events": return .events
+        case "challenge": return .challenge
+        case "answer": return .answer
+        default: return StatusBoardFile(rawValue: String(rest[0])).map(StatusBoardRoute.file) ?? .notFound
         }
     }
 }
