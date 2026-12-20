@@ -164,7 +164,7 @@ struct AgentsScreen: View {
                     } label: {
                         Label("Settings", systemImage: "gearshape")
                     }
-                    .help("Notifications, and staying connected in the background")
+                    .help("Notifications, connection, screen and help")
                     .accessibilityLabel("Settings")
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
