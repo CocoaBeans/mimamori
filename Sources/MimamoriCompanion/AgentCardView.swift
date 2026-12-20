@@ -245,10 +245,7 @@ struct AgentCardView: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) { footerActivity }
-                HStack(spacing: 8) {
-                    Spacer(minLength: 0)
-                    footerStatus
-                }
+                ClocksAndChanges(clocks: clocks, changes: card?.changes, packedRight: true)
             }
         }
         .font(.caption)
@@ -307,11 +304,7 @@ struct AgentCardView: View {
             if !card.files.isEmpty {
                 TouchedFileChips(files: card.files)
             }
-            HStack {
-                AgentClocks(parts: clocks)
-                Spacer(minLength: 6)
-                WorktreeChangeSummary(changes: card.changes)
-            }
+            ClocksAndChanges(clocks: clocks, changes: card.changes)
             .font(.caption)
             .foregroundStyle(.secondary)
             .padding(.top, 2)
@@ -383,25 +376,89 @@ private struct TouchedFileChips: View {
     }
 }
 
-/// "9 changed · 4 to review" plus the flagged count, for the worktree.
+/// The clocks and the worktree's changes, on one line when they fit, if need be with the first
+/// clock only. Otherwise the changes go on a line of their own, so a long summary can't push the
+/// card past the screen's edge.
+private struct ClocksAndChanges: View {
+    let clocks: [String]
+    let changes: AgentWidgetSnapshot.Card.Changes?
+    /// Both on the right, as under a compact card's activity, rather than spread across the line.
+    var packedRight = false
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            line(clocks)
+            line(Array(clocks.prefix(1)))
+            VStack(alignment: .leading, spacing: 4) {
+                AgentClocks(parts: clocks)
+                    .frame(maxWidth: .infinity, alignment: packedRight ? .trailing : .leading)
+                if let changes {
+                    WorktreeChangeSummary(changes: changes)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func line(_ clocks: [String]) -> some View {
+        if packedRight {
+            HStack(spacing: 8) {
+                AgentClocks(parts: clocks)
+                if let changes { WorktreeChangeSummary(changes: changes) }
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        } else {
+            HStack {
+                AgentClocks(parts: clocks)
+                Spacer(minLength: 6)
+                if let changes { WorktreeChangeSummary(changes: changes) }
+            }
+        }
+    }
+}
+
+/// "9 changed · 4 to review" plus the flagged count, for the worktree. Where that is too wide it
+/// drops the count to review, then the diff bar.
 private struct WorktreeChangeSummary: View {
     let changes: AgentWidgetSnapshot.Card.Changes
 
+    private var counts: String {
+        changes.toReview < changes.files ? "\(changes.files) changed · \(changes.toReview) to review" : "\(changes.files) changed"
+    }
+
     var body: some View {
+        if changes.files == 0 {
+            Text("clean")
+                .fixedSize()
+        } else {
+            ViewThatFits(in: .horizontal) {
+                summary(counts, bar: true)
+                summary("\(changes.files) changed", bar: true)
+                summary("\(changes.files) changed", bar: false)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(accessibilityText)
+        }
+    }
+
+    private func summary(_ counts: String, bar: Bool) -> some View {
         HStack(spacing: 6) {
-            if changes.files == 0 {
-                Text("clean")
-            } else {
-                DiffBar(additions: changes.additions, deletions: changes.deletions)
-                Text(changes.toReview < changes.files ? "\(changes.files) changed · \(changes.toReview) to review" : "\(changes.files) changed")
-                if changes.flagged > 0 {
-                    Label("\(changes.flagged)", systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
-                }
+            if bar { DiffBar(additions: changes.additions, deletions: changes.deletions) }
+            Text(counts)
+            if changes.flagged > 0 {
+                Label("\(changes.flagged)", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
             }
         }
         .monospacedDigit()
         .fixedSize()
+    }
+
+    /// The whole summary, whichever form is shown.
+    private var accessibilityText: String {
+        var text = "\(counts), \(changes.additions) lines added, \(changes.deletions) removed"
+        if changes.flagged > 0 { text += ", \(changes.flagged) flagged" }
+        return text
     }
 }
 
