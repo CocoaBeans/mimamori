@@ -32,6 +32,12 @@ the ones the update window and the release page show, are in [docs/releases](doc
   topic has the same key. A step waiting for your permission is now an orange outline that
   pulses, so it can't be taken for a question, and a failed step is red with a notch, on the Mac,
   the iPhone and the browser ([#149](https://github.com/CocoaBeans/mimamori/pull/149)).
+- **A Timeline window for each worktree**: **Monitor › Timeline…** (⇧⌘T), or a click on an
+  agent's strip, lays every agent session's steps along time, subagents beneath, turns shaded and
+  long quiets folded away. Drag the playhead back to any moment for the step running then, its
+  turn's prompt and the turn's other steps; arrow keys go step by step, ⇧ turn by turn, and the
+  key under the tracks counts what is in view
+  ([#152](https://github.com/CocoaBeans/mimamori/pull/152)).
 
 ### Changed
 
