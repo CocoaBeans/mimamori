@@ -3,8 +3,8 @@ import SwiftUI
 import UIKit
 import UserNotifications
 
-/// The iPhone's own settings, in headed groups: notifications, the background, the connection,
-/// the screen, then help and the app's version.
+/// The iPhone's own settings, in headed groups: notifications and haptics, the background, the
+/// connection, the screen, then help and the app's version.
 struct CompanionSettingsSheet: View {
     let notifier: AgentNotifier
     @Environment(\.dismiss) private var dismiss
@@ -27,6 +27,7 @@ struct CompanionSettingsSheet: View {
         NavigationStack {
             Form {
                 notifications
+                haptics
                 // App Store builds can't keep running in the background, so they have no switch for it.
                 if BackgroundKeepAlive.isAvailable { background }
                 connection
@@ -60,9 +61,6 @@ struct CompanionSettingsSheet: View {
                 .help("Notify you when an agent finishes a turn")
             Toggle("Two agents edit the same file", isOn: $collision)
                 .help("Notify you when two agents edit the same file")
-            Toggle("Haptics while Mimamori is open", isOn: $foregroundHaptics)
-                .disabled(!turnFinished && !collision)
-                .help("Tap when an agent finishes a turn or two agents edit the same file, while Mimamori is open. An agent that needs you sounds either way.")
             if notificationsDenied {
                 Button("Turn On Notifications in Settings…") {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
@@ -73,8 +71,19 @@ struct CompanionSettingsSheet: View {
             Text("Notify me when")
         } footer: {
             Text(BackgroundKeepAlive.isAvailable
-                 ? "As your Mac does, while Mimamori is open or stays connected in the background. While it's open, the cards show what changed instead of a banner, and Haptics adds a tap."
-                 : "As your Mac does, while Mimamori is open. The cards show what changed instead of a banner, and Haptics adds a tap.")
+                 ? "As your Mac does, while Mimamori is open or stays connected in the background."
+                 : "As your Mac does, while Mimamori is open.")
+        }
+    }
+
+    /// Without a header, so it reads as part of the notifications above it.
+    private var haptics: some View {
+        Section {
+            Toggle("Haptics while Mimamori is open", isOn: $foregroundHaptics)
+                .disabled(!turnFinished && !collision)
+                .help("Tap when an agent finishes a turn or two agents edit the same file, while Mimamori is open")
+        } footer: {
+            Text("While Mimamori is open, the cards show what changed instead of a banner. With this on, you also feel a tap for those you're notified of. An agent that needs you sounds either way.")
         }
     }
 
