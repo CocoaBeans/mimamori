@@ -27,6 +27,12 @@ the ones the update window and the release page show, are in [docs/releases](doc
   the subagent that took it and how long it took, then the turns before it under their prompts.
   **Back**, or the browser's own, returns to the list where you were
   ([#144](https://github.com/CocoaBeans/mimamori/pull/144)).
+- **Answer requests from a browser**: pair a browser in **Settings › Browser** to allow and deny
+  permission requests and answer agents' questions on its page, as on the iPhone, with Allow
+  asking twice. It works over HTTPS through Tailscale (`tailscale serve`, which Settings helps set
+  up) or in a browser on the Mac itself; anywhere else the page only shows. Each answer is signed
+  with the browser's own key and good once, and the activity feed says which browser answered
+  ([#148](https://github.com/CocoaBeans/mimamori/pull/148)).
 
 ### Changed
 

@@ -356,6 +356,88 @@ var MimamoriBoard = (function () {
     return (titles && titles[call.agentID]) || 'Subagent';
   }
 
+  // Answering from a paired browser
+
+  // The answer to a question from the options chosen and your own words, as the iPhone gives it:
+  // the chosen labels in the options' order, then your own, joined with ", ". Null with nothing
+  // chosen or written, or with two answers to a question that takes one.
+  function questionAnswer(question, chosen, other) {
+    var typed = (other || '').trim();
+    var parts = (question.options || []).map(function (option) { return option.label; })
+      .filter(function (label) { return chosen.indexOf(label) >= 0; });
+    if (typed) parts.push(typed);
+    if (!parts.length || (!question.multiSelect && parts.length > 1)) return null;
+    return parts.join(', ');
+  }
+
+  // Each question's text and its answer, from what was chosen and written for each in turn; null
+  // until every question has one.
+  function questionAnswers(questions, chosen, others) {
+    var answers = {};
+    for (var i = 0; i < questions.length; i++) {
+      var answer = questionAnswer(questions[i], chosen[i] || [], others[i] || '');
+      if (answer == null) return null;
+      answers[questions[i].question] = answer;
+    }
+    return answers;
+  }
+
+  // A pairing from Mimamori's link, whole or only its fragment: its id, and its secret in URL-safe
+  // Base64. Null for anything else.
+  function pairingFrom(text) {
+    var match = /(?:^|#)pair=([A-Za-z0-9_-]{16,64})\.([A-Za-z0-9_-]{43})$/.exec((text || '').trim());
+    return match ? { id: match[1], secret: match[2] } : null;
+  }
+
+  // Names what the HMAC is for, as the Mac checks it (StatusBoardAnswer.label).
+  var ANSWER_LABEL = 'mimamori-browser-answer-v1\n';
+
+  // What an answer says, as JSON text: the Mac checks the HMAC over this very text.
+  function answerMessage(pairing, nonce, request, allow, answers) {
+    var message = { pairing: pairing, nonce: nonce, request: request, allow: allow };
+    if (answers) message.answers = answers;
+    return JSON.stringify(message);
+  }
+
+  var BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+  // Bytes in URL-safe Base64 without padding, as the Mac writes them. By hand: JavaScriptCore,
+  // where the tests run, has no btoa.
+  function toBase64URL(bytes) {
+    var text = '';
+    for (var i = 0; i < bytes.length; i += 3) {
+      var n = (bytes[i] << 16) | ((bytes[i + 1] || 0) << 8) | (bytes[i + 2] || 0);
+      var count = Math.min(3, bytes.length - i) + 1;
+      for (var j = 0; j < count; j++) text += BASE64.charAt((n >> (18 - 6 * j)) & 63);
+    }
+    return text;
+  }
+
+  // The bytes of URL-safe Base64, or null for text that isn't.
+  function fromBase64URL(text) {
+    if (!/^[A-Za-z0-9_-]*$/.test(text) || text.length % 4 === 1) return null;
+    var bytes = new Uint8Array(Math.floor(text.length * 3 / 4));
+    var bits = 0;
+    var value = 0;
+    var at = 0;
+    for (var i = 0; i < text.length; i++) {
+      value = (value << 6) | BASE64.indexOf(text.charAt(i));
+      bits += 6;
+      if (bits >= 8) {
+        bits -= 8;
+        bytes[at++] = (value >> bits) & 255;
+      }
+    }
+    return bytes;
+  }
+
+  // Why the Mac turned a post down, in its own words when it gave them.
+  function answerTrouble(status, result) {
+    if (result && result.reason) return result.reason;
+    if (status === 404) return 'This Mimamori can\u2019t take answers from a browser. Update it, then try again.';
+    return 'The Mac didn\u2019t take that answer (' + status + '). Try again.';
+  }
+
   return {
     ORDER: ORDER, LABELS: LABELS, GROUPS: GROUPS, VERBS: VERBS,
     capitalized: capitalized, duration: duration, stateOf: stateOf, repoColor: repoColor, counts: counts,
@@ -366,6 +448,8 @@ var MimamoriBoard = (function () {
     statusText: statusText, stepsText: stepsText, callsText: callsText, lastCallText: lastCallText,
     changesText: changesText, diffBlocks: diffBlocks, fileName: fileName, countdown: countdown,
     autoAnswerText: autoAnswerText, stepCount: stepCount, actionsTitle: actionsTitle, turnLabel: turnLabel,
-    actionState: actionState, subagentOf: subagentOf
+    actionState: actionState, subagentOf: subagentOf, questionAnswer: questionAnswer, questionAnswers: questionAnswers,
+    pairingFrom: pairingFrom, ANSWER_LABEL: ANSWER_LABEL, answerMessage: answerMessage, toBase64URL: toBase64URL,
+    fromBase64URL: fromBase64URL, answerTrouble: answerTrouble
   };
 })();

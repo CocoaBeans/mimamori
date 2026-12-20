@@ -472,5 +472,113 @@ extension StatusBoardScriptTests {
         #expect(context.exception == nil, "cards.js doesn't compile: \(String(describing: context.exception))")
         #expect(try source(.cards).contains("window.MimamoriBoard"))
     }
+
+    // Answering from a paired browser
+
+    /// What's chosen and written, for a question with three options, by whether it takes several.
+    static let choices: [(multiSelect: Bool, chosen: [String], other: String)] = [
+        (false, [], ""), (false, ["B"], ""), (false, [], "  my own  "), (false, ["B"], "mine"), (false, ["A", "C"], ""),
+        (true, [], ""), (true, ["C", "A"], ""), (true, ["B"], " also this "), (true, [], "only mine"),
+        (false, ["Not an option"], ""), (true, ["A", "Not an option"], ""),
+    ]
+
+    @Test(arguments: choices)
+    func answersAQuestionAsTheIPhoneDoes(_ choice: (multiSelect: Bool, chosen: [String], other: String)) throws {
+        let question = AgentQuestion(question: "Which?", multiSelect: choice.multiSelect,
+                                     options: [.init(label: "A"), .init(label: "B", description: "The second"), .init(label: "C")])
+        let context = try board()
+        let asked = String(decoding: try JSONEncoder().encode(question), as: UTF8.self)
+        let expression = "MimamoriBoard.questionAnswer(\(asked), \(try literal(choice.chosen)), \(try literal(choice.other)))"
+        #expect(try text(expression, in: context) == question.answer(choosing: Set(choice.chosen), other: choice.other))
+    }
+
+    @Test func answersEveryQuestionOrNone() throws {
+        let context = try board()
+        let asked = #"[{"question": "Branch?", "multiSelect": false, "options": [{"label": "main"}, {"label": "dev"}]},"#
+            + #" {"question": "Checks?", "multiSelect": true, "options": [{"label": "Unit"}, {"label": "Lint"}]}]"#
+        let all = "JSON.stringify(MimamoriBoard.questionAnswers(\(asked), [['dev'], ['Lint', 'Unit']], ['', 'Smoke']))"
+        #expect(try text(all, in: context) == #"{"Branch?":"dev","Checks?":"Unit, Lint, Smoke"}"#)
+        #expect(try text("MimamoriBoard.questionAnswers(\(asked), [['dev']], [])", in: context) == nil)
+        #expect(try text("MimamoriBoard.questionAnswers(\(asked), [['dev', 'main'], ['Unit']], [])", in: context) == nil)
+    }
+
+    @Test func readsThePairingInTheMacsLink() throws {
+        let context = try board()
+        let code = StatusBoardPairingCode(id: "AbCdEfGhIjKlMnOp", secret: Data((0..<32).map { UInt8($0 * 7 % 256) }))
+        let link = try #require(code.link(host: "mac.tail1234.ts.net", key: "QrStUvWxYz012345"))
+        let expected = [code.id, Base64URL.encode(code.secret)]
+        for text in ["#" + code.fragment, link.absoluteString, "  \(link.absoluteString)\n"] {
+            let found = try object("(function (p) { return p && [p.id, p.secret]; })(MimamoriBoard.pairingFrom(\(try literal(text))))",
+                                   in: context)
+            #expect(found as? [String] == expected)
+        }
+        let bytes = try object("Array.prototype.slice.call(MimamoriBoard.fromBase64URL('\(expected[1])'))", in: context)
+        #expect((bytes as? [Int])?.map(UInt8.init) == Array(code.secret))
+        for wrong in ["", "pair=", "#pair=short.AAAA", "#pair=AbCdEfGhIjKlMnOp", "https://mac/b/k/", "#key=AbCdEfGhIjKlMnOp.\(expected[1])",
+                      "#pair=AbCdEfGhIjKlMnOp.\(expected[1])extra", "#pair=AbCd/fGhIjKlMnOp.\(expected[1])"] {
+            #expect(try text("MimamoriBoard.pairingFrom(\(try literal(wrong)))", in: context) == nil, "\(wrong)")
+        }
+    }
+
+    /// The page signs with Web Crypto, which JavaScriptCore lacks; the HMAC's bytes come from Swift,
+    /// and the rest is the page's: the message it writes and the Base64 it sends them in.
+    @Test func writesAnAnswerTheMacTakes() throws {
+        let context = try board()
+        let secret = Data(repeating: 7, count: 32)
+        let pairing = "AbCdEfGhIjKlMnOp"
+        var nonces = StatusBoardNonces()
+        let nonce = nonces.issue(now: Date(timeIntervalSince1970: 1_800_000_000))
+        let answers = try literal(["Which branch \u{203A} for the release?": "main, \u{201C}hotfix\u{201D} \u{1F680}"])
+        let message = try #require(try text("MimamoriBoard.answerMessage('\(pairing)', '\(nonce)', 'r2', true, \(answers))", in: context))
+        let label = try #require(try text("MimamoriBoard.ANSWER_LABEL", in: context))
+        #expect(label == StatusBoardAnswer.label)
+        let code = StatusBoardAnswer.code(for: message, secret: secret)
+        let mac = try #require(try text("MimamoriBoard.toBase64URL(\(try literal(Array(code).map(Int.init))))", in: context))
+        #expect(mac == Base64URL.encode(code))
+
+        let body = try JSONEncoder().encode(StatusBoardAnswer(pairing: pairing, message: message, mac: mac))
+        let request = StatusBoardRequest(method: "POST", path: "/b/k/answer",
+                                         headers: ["origin": "http://localhost:8737", "content-type": "application/json"], body: body)
+        let verdict = StatusBoardAnswerCheck.verdict(
+            for: request, fromLoopback: true, origins: ["http://localhost:8737"], browsers: [pairing: "Kitchen iPad"],
+            secret: { $0 == pairing ? secret : nil }, nonces: &nonces, now: Date(timeIntervalSince1970: 1_800_000_010),
+            answering: true, pending: ["r2"], questions: ["r2": ["Which branch \u{203A} for the release?"]])
+        let expected = StatusBoardAnswerCheck.Verdict.answers(
+            requestID: "r2", answers: ["Which branch \u{203A} for the release?": "main, \u{201C}hotfix\u{201D} \u{1F680}"],
+            browser: "Kitchen iPad", pairing: pairing)
+        #expect(verdict == expected)
+    }
+
+    @Test func writesBase64AsTheMacDoes() throws {
+        let context = try board()
+        for count in 0...7 {
+            let bytes = (0..<count).map { UInt8(255 - $0 * 37 % 256) }
+            let written = try text("MimamoriBoard.toBase64URL(\(try literal(bytes.map(Int.init))))", in: context)
+            #expect(written == Base64URL.encode(Data(bytes)))
+            let read = try object("Array.prototype.slice.call(MimamoriBoard.fromBase64URL('\(Base64URL.encode(Data(bytes)))'))", in: context)
+            #expect((read as? [Int])?.map(UInt8.init) == bytes)
+        }
+        #expect(try text("MimamoriBoard.fromBase64URL('a+b/')", in: context) == nil)
+        #expect(try text("MimamoriBoard.fromBase64URL('A')", in: context) == nil)
+    }
+
+    @Test func saysWhyAnAnswerWasTurnedDown() throws {
+        let context = try board()
+        #expect(try text("MimamoriBoard.answerTrouble(409, {accepted: false, reason: 'No longer waits.'})", in: context)
+                == "No longer waits.")
+        #expect(try text("MimamoriBoard.answerTrouble(404, {})", in: context)
+                == "This Mimamori can\u{2019}t take answers from a browser. Update it, then try again.")
+        #expect(try text("MimamoriBoard.answerTrouble(502, null)", in: context)
+                == "The Mac didn\u{2019}t take that answer (502). Try again.")
+    }
+
+    /// answers.js needs a browser to run, but it must at least compile.
+    @Test func answersScriptCompiles() throws {
+        let context = try board()
+        let function = try value("Function", in: context)
+        function.construct(withArguments: [try source(.answers)])
+        #expect(context.exception == nil, "answers.js doesn't compile: \(String(describing: context.exception))")
+        #expect(try source(.page).contains(#"<script src="answers.js"></script>"#))
+    }
 }
 #endif

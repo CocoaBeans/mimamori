@@ -87,12 +87,13 @@ enum Uninstaller {
         }
         if plan.data {
             model.isUninstalling = true
-            // Stop serving paired phones, and delete their secrets from the Keychain.
+            // Stop serving paired phones and browsers, and delete their secrets from the Keychain.
             model.companion.removeAll()
+            model.statusBoard.removeAllBrowsers()
             removeData()
             report.append(Persistence.isScratch
                           ? "Deleted this run's settings and activity in \(Persistence.supportDirectory.path)."
-                          : "Deleted Mimamori's settings, activity, iPhone pairings, preferences and caches.")
+                          : "Deleted Mimamori's settings, activity, iPhone and browser pairings, preferences and caches.")
         }
         if plan.trashApp, let app = leftovers.app {
             do {

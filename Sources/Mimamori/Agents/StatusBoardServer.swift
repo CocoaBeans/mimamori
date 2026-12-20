@@ -32,6 +32,8 @@ final class StatusBoardServer {
     var agentsWithCards: (() -> [AgentWidgetSnapshot.Agent])?
     /// An agent's list of actions, by worktree, for a page showing it.
     var actionsFor: ((String) -> AgentActions?)?
+    /// What to answer a post to `challenge` or `answer`, given whether it came over loopback.
+    var onPost: ((_ route: StatusBoardRoute, _ request: StatusBoardRequest, _ fromLoopback: Bool) -> StatusBoardResponse)?
 
     private var listener: NWListener?
     private var started: (key: String, port: UInt16)?
@@ -252,7 +254,8 @@ final class StatusBoardServer {
 
     private func answer(_ request: StatusBoardRequest, on connection: NWConnection) {
         let body = request.method != "HEAD"
-        switch StatusBoardRoute(method: request.method, path: request.path, key: started?.key ?? "") {
+        let route = StatusBoardRoute(method: request.method, path: request.path, key: started?.key ?? "")
+        switch route {
         case .file(let file):
             guard let content = file == .icon ? icon : StatusBoardPage.data(for: file) else {
                 finish(StatusBoardResponse.plain(.notFound).data(includingBody: body), on: connection)
@@ -286,8 +289,11 @@ final class StatusBoardServer {
         case .notFound:
             finish(StatusBoardResponse.plain(.notFound).data(includingBody: body), on: connection)
         case .challenge, .answer:
-            // No browser can be paired to answer yet, so these are as missing as any other path.
-            finish(StatusBoardResponse.plain(.notFound).data(includingBody: body), on: connection)
+            // Only a connection from the Mac itself may answer: `tailscale serve`'s, which brings
+            // HTTPS, or a browser's on the Mac.
+            let fromLoopback = StatusBoardTailscale.isLoopback(connection.endpoint)
+            let response = onPost?(route, request, fromLoopback) ?? .plain(.notFound)
+            finish(response.data(), on: connection)
         case .methodNotAllowed(let allow):
             finish(StatusBoardResponse.methodNotAllowed(allow: allow).data(includingBody: body), on: connection)
         }

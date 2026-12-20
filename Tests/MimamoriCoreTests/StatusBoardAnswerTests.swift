@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Testing
 @testable import MimamoriCore
 
@@ -39,10 +40,60 @@ struct StatusBoardPostTests {
     }
 
     @Test(arguments: ["", "Content-Length: \r\n", "Content-Length: -1\r\n", "Content-Length: +4\r\n",
-                      "Content-Length: four\r\n", "Content-Length: 99999999999999999999999\r\n",
-                      "Transfer-Encoding: chunked\r\n", "Transfer-Encoding: chunked\r\nContent-Length: 4\r\n"])
+                      "Content-Length: four\r\n", "Content-Length: 99999999999999999999999\r\n"])
     func refusesAPostWithoutItsLength(_ headers: String) {
         #expect(read(post(headers, "abcd")) == .invalid(.lengthRequired))
+    }
+
+    @Test(arguments: ["Transfer-Encoding: chunked\r\nContent-Length: 4\r\n", "Transfer-Encoding: gzip, chunked\r\n",
+                      "Transfer-Encoding: identity\r\n"])
+    func refusesABodyItCantTellTheLengthOf(_ headers: String) {
+        #expect(read(post(headers, "4\r\nabcd\r\n0\r\n\r\n")) == .invalid(.badRequest))
+    }
+
+    /// As `tailscale serve` passes on a body that came over HTTP/2 without its length.
+    @Test func readsAChunkedBody() {
+        let chunked = "Transfer-Encoding: Chunked\r\nContent-Type: application/json\r\n"
+        let body = "4\r\n{\"a\"\r\nC;name=value\r\n:\"bcdefghi\"}\r\n0\r\nX-Trailer: 1\r\n\r\nEXTRA"
+        guard case .request(let request) = read(post(chunked, body)) else {
+            Issue.record("No request")
+            return
+        }
+        #expect(request.body == Data(#"{"a":"bcdefghi"}"#.utf8))
+        guard case .request(let lenient) = read(post(chunked, "3\nabc\n0\n\n")) else {
+            Issue.record("No request from bare newlines")
+            return
+        }
+        #expect(lenient.body == Data("abc".utf8))
+    }
+
+    @Test func waitsForTheLastChunk() {
+        var reader = StatusBoardRequestReader()
+        #expect(reader.read(adding: Data(post("Transfer-Encoding: chunked\r\n").utf8)) == .needMore)
+        for piece in ["1", "0\r", "\n0123456789abcdef", "\r\n", "0\r\n", "\r"] {
+            #expect(reader.read(adding: Data(piece.utf8)) == .needMore, "after \(piece.debugDescription)")
+        }
+        guard case .request(let request) = reader.read(adding: Data("\n".utf8)) else {
+            Issue.record("No request")
+            return
+        }
+        #expect(request.body == Data("0123456789abcdef".utf8))
+    }
+
+    @Test(arguments: ["x\r\nabc\r\n0\r\n\r\n", "-3\r\nabc\r\n0\r\n\r\n", "+3\r\nabc\r\n0\r\n\r\n",
+                      "3\r\nabcd\r\n0\r\n\r\n", "\r\nabc\r\n0\r\n\r\n", "123456789\r\n"])
+    func refusesAChunkItCantRead(_ body: String) {
+        #expect(read(post("Transfer-Encoding: chunked\r\n", body)) == .invalid(.badRequest))
+    }
+
+    @Test func refusesChunksPastTheLimit() {
+        let limit = StatusBoardRequestReader.bodyLimit
+        let over = String(limit + 1, radix: 16)
+        #expect(read(post("Transfer-Encoding: chunked\r\n", "\(over)\r\n")) == .invalid(.contentTooLarge))
+        let half = String(limit / 2 + 1, radix: 16)
+        let first = "\(half)\r\n" + String(repeating: "a", count: limit / 2 + 1) + "\r\n"
+        #expect(read(post("Transfer-Encoding: chunked\r\n", first + "\(half)\r\n")) == .invalid(.contentTooLarge))
+        #expect(read(post("Transfer-Encoding: chunked\r\n", String(repeating: "0", count: 2000))) == .invalid(.badRequest))
     }
 
     @Test func refusesABodyPastTheLimitBeforeItComes() {
@@ -403,5 +454,59 @@ struct StatusBoardAnswerCheckTests {
         let nonces = Nonces()
         let request = try post(signed("r1", answers: ["Which branch?": "main"], nonce: nonces.issue(now: now)))
         #expect(status(verdict(request, nonces: nonces)) == .conflict)
+    }
+}
+
+@Suite("Status board: Tailscale")
+struct StatusBoardTailscaleTests {
+    @Test func findsTheMacsNameInTailscalesStatus() {
+        let status = #"{"BackendState": "Running", "Self": {"HostName": "Studio", "DNSName": "Studio.tail1234.ts.net."}, "Peer": {}}"#
+        #expect(StatusBoardTailscale.name(fromStatus: Data(status.utf8)) == "studio.tail1234.ts.net")
+    }
+
+    @Test(arguments: [#"{"BackendState": "NeedsLogin", "Self": {"DNSName": ""}}"#, #"{"Self": {}}"#, "{}", "[]", "not JSON"])
+    func findsNoNameWithoutOne(status: String) {
+        #expect(StatusBoardTailscale.name(fromStatus: Data(status.utf8)) == nil)
+    }
+
+    @Test(arguments: [
+        ("studio.tail1234.ts.net", "studio.tail1234.ts.net"),
+        ("  Studio.Tail1234.TS.net.\n", "studio.tail1234.ts.net"),
+        ("https://studio.tail1234.ts.net/", "studio.tail1234.ts.net"),
+        ("http://my-mac.example.ts.net", "my-mac.example.ts.net"),
+    ])
+    func readsANameAsTypedOrCopied(typed: String, name: String) {
+        #expect(StatusBoardTailscale.normalizedName(typed) == name)
+    }
+
+    @Test(arguments: ["", " ", "studio tail.ts.net", "studio..ts.net", "-studio.ts.net", "studio.ts.net:443",
+                      "https://studio.ts.net/b/key/", "studio_1.ts.net", "stüdio.ts.net", "evil.ts.net\"onload"])
+    func refusesWhatIsntAHostName(typed: String) {
+        #expect(StatusBoardTailscale.normalizedName(typed) == nil)
+    }
+
+    @Test func writesTheServeCommand() {
+        #expect(StatusBoardTailscale.serveCommand(port: 8737) == "tailscale serve --bg 8737")
+        let tool = StatusBoardTailscale.toolPaths[0]
+        #expect(StatusBoardTailscale.serveCommand(tool: tool, port: 8737)
+                == "/Applications/Tailscale.app/Contents/MacOS/Tailscale serve --bg 8737")
+    }
+
+    @Test func takesPostsFromThePageOnTheTailnetAndOnTheMac() {
+        let origins = StatusBoardTailscale.origins(tailnetName: "Studio.tail1234.ts.net.", port: 8737)
+        #expect(origins == ["https://studio.tail1234.ts.net", "http://localhost:8737", "http://127.0.0.1:8737",
+                            "http://[::1]:8737"])
+        #expect(StatusBoardTailscale.origins(tailnetName: "", port: 50123)
+                == ["http://localhost:50123", "http://127.0.0.1:50123", "http://[::1]:50123"])
+    }
+
+    @Test(arguments: ["127.0.0.1", "127.8.9.10", "::1", "::ffff:127.0.0.1"])
+    func countsTheMacsOwnAddressesAsLoopback(address: String) {
+        #expect(StatusBoardTailscale.isLoopback(.hostPort(host: NWEndpoint.Host(address), port: 50000)))
+    }
+
+    @Test(arguments: ["192.168.1.20", "100.101.102.103", "fd7a:115c:a1e0::1", "::ffff:192.168.1.20", "fe80::1", "0.0.0.0"])
+    func countsOtherAddressesAsTheNetwork(address: String) {
+        #expect(!StatusBoardTailscale.isLoopback(.hostPort(host: NWEndpoint.Host(address), port: 50000)))
     }
 }

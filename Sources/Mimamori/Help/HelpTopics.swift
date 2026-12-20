@@ -277,7 +277,15 @@ struct HelpTopic: Identifiable {
             - For a board that stays put, turn on **Guided Access** in **Settings › Accessibility**, then triple-click the Home button (or the top button) on the board.
 
             ## Who can see
-            Only a browser given the page's link: the link holds a key, and without it Mimamori answers as if there were nothing there. The page travels unencrypted over your network, so use it on a network you trust, such as your home Wi-Fi. **New Link…** makes a new key, and the old link stops working at once. Tasks and steps reach the page only when **Show tasks and steps in widgets** is on, in Settings › Agents, and so do the files, commands and subagents on each agent's card. While Mimamori answers permission requests, the one waiting for you always shows its command, as on the iPhone. The page only shows: it can't allow, deny or answer anything, so answer on the Mac or the iPhone. Off, the default, Mimamori doesn't serve it at all.
+            Only a browser given the page's link: the link holds a key, and without it Mimamori answers as if there were nothing there. The page travels unencrypted over your network, so use it on a network you trust, such as your home Wi-Fi. **New Link…** makes a new key, and the old link stops working at once. Tasks and steps reach the page only when **Show tasks and steps in widgets** is on, in Settings › Agents, and so do the files, commands and subagents on each agent's card. While Mimamori answers permission requests, the one waiting for you always shows its command, as on the iPhone. Over plain HTTP the page only shows, so answer on the Mac or the iPhone, or pair the browser to answer over HTTPS, below. Off, the default, Mimamori doesn't serve it at all.
+
+            ## Answering from a browser
+            A browser you pair can allow and deny requests and answer agents' questions on the page, as the iPhone does. Allow runs a command on your Mac, so this works only over HTTPS, which Tailscale gives the page:
+            1. Run Tailscale on the Mac and on the device, signed in to the same tailnet.
+            2. In **Settings › Browser**, under **Answering from a browser**, check the Mac's name on the tailnet (**Find** asks Tailscale for it), then copy the command shown and run it once in Terminal. The first time, Tailscale asks you to turn on HTTPS for your tailnet.
+            3. Choose **Pair a Browser…**, name it, and open the link it shows on that device: point its camera at the code, or send it the link. For the page on an iPhone's or iPad's Home Screen, press **Pair…** at the top of the page and paste the link.
+
+            Under a waiting request, a paired page shows **Deny** and **Allow…**; Allow asks again, under the command, before it sends. For questions, choose an option or write your own answer, then **Answer**. The activity feed says which browser answered. The link pairs whoever opens it, so keep it to your own devices; **Remove…** in Settings unpairs a browser, which then only shows your agents. Answers are signed with the browser's own key and good once, and Mimamori takes them only through Tailscale's HTTPS or from a browser on the Mac itself, and only while it answers permission requests.
 
             ## If it doesn't open
             - The device and the Mac need to be on the same network. Guest and public Wi-Fi often block devices from reaching each other.
@@ -362,14 +370,14 @@ struct HelpTopic: Identifiable {
             With **Show agents on your iPhone** on (Settings › iPhone), Mimamori also listens on your local network, for the iPhones you paired and no others. What it sends them is encrypted with each one's own key. Off, the default, it doesn't listen at all.
 
             ## Agents in a browser
-            With **Show agents in a browser** on (Settings › Browser), Mimamori serves a page with your agents to browsers on your local network that have its link, which holds a key. The page isn't encrypted on its way. Off, the default, nothing is served.
+            With **Show agents in a browser** on (Settings › Browser), Mimamori serves a page with your agents to browsers on your local network that have its link, which holds a key. The page isn't encrypted on its way. Browsers you pair can answer requests through it, but only over HTTPS through Tailscale, or on the Mac itself, each signing its answers with a key of its own. Off, the default, nothing is served.
 
             ## Updates
             The one exception: Mimamori asks GitHub whether there's a new version when you choose **Mimamori › Check for Updates…**, or once a day if you agreed to automatic checks (Settings › General). Nothing about you or your Mac goes with it, and a new version is checked against Mimamori's signing key before it's installed.
 
             ## What it writes
             - Its settings, the repositories you watch, your review marks and the activity feed, in `~/Library/Application Support/Mimamori/`. The key in the browser page's link is kept with the settings.
-            - For each paired iPhone, its key in your login Keychain.
+            - For each paired iPhone and each browser paired to answer, its key in your login Keychain.
             - Snapshots, inside each repository under `refs/monitor/`.
             - Your files only when you discard a hunk or a file, which is off until you turn it on: that one file, after a snapshot, and never the index.
             - It stops an agent only when you put it to sleep, which is off until you turn it on, and Wake writes a short script to the temporary folder that removes itself as it runs.

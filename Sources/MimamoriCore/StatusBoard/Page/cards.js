@@ -10,6 +10,12 @@ var MimamoriCards = (function () {
   var FILES_SHOWN = 6;
   // Updates for what moves with the clock, set when the cards are drawn and run each second.
   var live = [];
+  // How this page answers requests (board.js): whether it can at all, whether it's paired, how to
+  // send, and what to call when an answer's state changes. Null to only show them.
+  var answering = null;
+  // What you chose and wrote for each waiting request, and how its answer goes, by the request's
+  // id, so a redraw keeps them.
+  var drafts = {};
 
   function el(tag, cls, text) {
     var node = document.createElement(tag);
@@ -215,14 +221,25 @@ var MimamoriCards = (function () {
     add(section, 'div', 'q-where', where);
   }
 
-  // The request waiting for an answer, as the iPhone shows it, to read: the page can't answer.
+  // Where to answer a request this page only shows.
+  function elsewhere() {
+    if (answering && answering.possible) {
+      return 'To answer here, pair this browser in Mimamori\u2019s Settings \u203A Browser. Or answer it on the Mac or on your iPhone';
+    }
+    return 'Answer it on the Mac or on your iPhone';
+  }
+
+  // The request waiting for an answer, as the iPhone shows it: with Allow and Deny, or the
+  // questions to answer, in a paired browser that can answer; to read anywhere else.
   function request(agent, parent) {
     var plan = agent.permissionRequest;
-    var panel = add(parent, 'div', 'request');
+    var can = !!(answering && answering.can);
+    var panel = add(parent, 'div', 'request' + (can ? ' answering' : ''));
     if (plan.questions && plan.questions.length) {
       add(panel, 'div', 'request-title', plan.questions.length === 1
         ? 'Has a question for you' : 'Has ' + plan.questions.length + ' questions for you');
-      questions(plan.questions, panel, 'Answer it on the Mac or on your iPhone');
+      if (can) answerForm(plan, panel);
+      else questions(plan.questions, panel, elsewhere());
       return;
     }
     add(panel, 'div', 'request-title', 'Asks to use ' + plan.tool);
@@ -234,7 +251,169 @@ var MimamoriCards = (function () {
       var countdown = add(panel, 'div', 'request-countdown' + (plan.autoAnswer.allow ? ' allowing' : ''));
       live.push(function (now) { countdown.textContent = core.autoAnswerText(plan.autoAnswer, now); });
     }
-    add(panel, 'div', 'q-where', 'Answer it on the Mac or on your iPhone');
+    if (can) allowOrDeny(plan, panel);
+    else add(panel, 'div', 'q-where', elsewhere());
+  }
+
+  function draft(id) {
+    if (!drafts[id]) drafts[id] = { chosen: [], others: [], confirming: false, state: null, allow: null, reason: null };
+    return drafts[id];
+  }
+
+  // Redraws for a change in an answer's state, then puts the keyboard on `focus`.
+  function changed(focus) {
+    if (answering && answering.onChange) answering.onChange(focus);
+  }
+
+  function button(parent, cls, text, focus, label, tip, onPress) {
+    var node = add(parent, 'button', 'r-button' + (cls ? ' ' + cls : ''), text);
+    node.type = 'button';
+    node.setAttribute('data-focus', focus);
+    node.setAttribute('aria-label', label);
+    node.title = tip;
+    node.addEventListener('click', onPress);
+    return node;
+  }
+
+  // Sends the answer, and says how it went: on its way, sent, or why the Mac didn't take it.
+  function submit(id, allow, answers) {
+    var d = draft(id);
+    d.state = 'sending';
+    d.confirming = false;
+    d.allow = allow;
+    d.reason = null;
+    changed('status-' + id);
+    answering.send(id, allow, answers).then(function () {
+      d.state = 'sent';
+      changed('status-' + id);
+    }, function (trouble) {
+      d.state = 'failed';
+      d.reason = (trouble && trouble.reason) || 'That didn\u2019t reach the Mac. Try again.';
+      changed('status-' + id);
+    });
+  }
+
+  // The answer's state, read out as it changes. Null while there is nothing to say.
+  function answerStatus(id, panel, sentText) {
+    var d = draft(id);
+    var status = add(panel, 'div', 'request-status' + (d.state === 'failed' ? ' failed' : ''));
+    status.setAttribute('role', 'status');
+    status.setAttribute('data-focus', 'status-' + id);
+    status.tabIndex = -1;
+    if (d.state === 'sending') {
+      hidden(add(status, 'span', 'spinner'));
+      add(status, 'span', null, 'Sending\u2026');
+    } else if (d.state === 'sent') {
+      status.textContent = sentText;
+    } else if (d.state === 'failed') {
+      status.textContent = d.reason;
+    } else {
+      status.hidden = true;
+    }
+    return d.state === 'sending' || d.state === 'sent';
+  }
+
+  // Allow and Deny. Allow asks again, under the command it would allow, where the iPhone asks for
+  // Face ID.
+  function allowOrDeny(plan, panel) {
+    var d = draft(plan.id);
+    var id = plan.id;
+    var sentText = (d.allow ? 'Allowed' : 'Denied') + ' from this browser. Waiting for the Mac\u2026';
+    if (answerStatus(id, panel, sentText)) return;
+    if (d.confirming) {
+      add(panel, 'div', 'request-confirm', 'Allow ' + plan.tool + (plan.detail ? ' to run what\u2019s above' : '') + ' on your Mac?');
+    }
+    var row = add(panel, 'div', 'request-actions');
+    if (d.confirming) {
+      button(row, null, 'Cancel', 'cancel-' + id, 'Cancel, and don\u2019t allow it', 'Go back without answering',
+        function () { d.confirming = false; changed('allow-' + id); });
+      button(row, 'allow confirm', 'Allow', 'confirm-' + id, 'Yes, allow ' + plan.tool,
+        'Allow it: the agent goes on', function () { submit(id, true, null); });
+      return;
+    }
+    button(row, null, 'Deny', 'deny-' + id, 'Deny ' + plan.tool, 'Deny it: the agent hears no',
+      function () { submit(id, false, null); });
+    button(row, 'allow', 'Allow\u2026', 'allow-' + id, 'Allow ' + plan.tool + '\u2026',
+      'Allow it, once you confirm', function () {
+        d.confirming = true;
+        d.state = null;
+        changed('confirm-' + id);
+      });
+  }
+
+  // The questions to answer: each one's options, round where one is chosen and square where
+  // several may be, and a field for an answer of your own, then Answer, as on the iPhone.
+  function answerForm(plan, panel) {
+    var d = draft(plan.id);
+    var id = plan.id;
+    var asked = plan.questions;
+    var busy = d.state === 'sending' || d.state === 'sent';
+    var section = add(panel, 'div', 'questions');
+    var send = null;
+    function update() {
+      if (send) send.disabled = busy || core.questionAnswers(asked, d.chosen, d.others) == null;
+    }
+    asked.forEach(function (question, n) {
+      var chosen = d.chosen[n] || (d.chosen[n] = []);
+      var group = add(section, 'fieldset', 'question');
+      var legend = add(group, 'legend', 'q-legend');
+      if (question.header) add(legend, 'span', 'q-header', question.header);
+      add(legend, 'span', 'q-text', question.question);
+      var other = null;
+      (question.options || []).forEach(function (option, o) {
+        var row = add(group, 'label', 'q-option q-choice');
+        var input = add(row, 'input');
+        input.type = question.multiSelect ? 'checkbox' : 'radio';
+        input.name = 'q-' + id + '-' + n;
+        input.checked = chosen.indexOf(option.label) >= 0;
+        input.disabled = busy;
+        input.setAttribute('data-focus', 'q-' + id + '-' + n + '-' + o);
+        input.addEventListener('change', function () {
+          var at = chosen.indexOf(option.label);
+          if (question.multiSelect) {
+            if (input.checked && at < 0) chosen.push(option.label);
+            if (!input.checked && at >= 0) chosen.splice(at, 1);
+          } else {
+            // One answer only: a chosen option replaces words of your own.
+            chosen.length = 0;
+            chosen.push(option.label);
+            d.others[n] = '';
+            if (other) other.value = '';
+          }
+          update();
+        });
+        var words = add(row, 'span', 'q-words');
+        add(words, 'span', 'q-label', option.label);
+        if (option.description) add(words, 'span', 'q-note', option.description);
+      });
+      other = add(group, 'input', 'q-other');
+      other.type = 'text';
+      other.placeholder = 'Other answer';
+      other.value = d.others[n] || '';
+      other.disabled = busy;
+      other.setAttribute('data-focus', 'other-' + id + '-' + n);
+      other.setAttribute('aria-label', 'Other answer to: ' + question.question);
+      other.setAttribute('autocomplete', 'off');
+      other.addEventListener('input', function () {
+        d.others[n] = other.value;
+        // One answer only: words of your own replace a chosen option.
+        if (!question.multiSelect && other.value.trim()) {
+          chosen.length = 0;
+          var marks = group.querySelectorAll('input[type=radio]');
+          for (var i = 0; i < marks.length; i++) marks[i].checked = false;
+        }
+        update();
+      });
+    });
+    answerStatus(id, panel, 'Answered from this browser. Waiting for the Mac\u2026');
+    if (d.state === 'sent') return;
+    var row = add(panel, 'div', 'request-actions');
+    var label = asked.length === 1 ? 'Answer' : 'Answer All';
+    send = button(row, 'allow', label, 'answer-' + id, label, 'Send your answers to the agent', function () {
+      var answers = core.questionAnswers(asked, d.chosen, d.others);
+      if (answers) submit(id, true, answers);
+    });
+    update();
   }
 
   // An agent's card. With `onOpen`, a tap on it, or on its › button, opens its list of actions.
@@ -317,7 +496,7 @@ var MimamoriCards = (function () {
     button.title = 'Show every step this agent took';
     button.addEventListener('click', function () { onOpen(agent.id); });
     node.addEventListener('click', function (event) {
-      if (event.target.closest && event.target.closest('button, a')) return;
+      if (event.target.closest && event.target.closest('button, a, input, label, .answering')) return;
       var selected = window.getSelection ? String(window.getSelection()) : '';
       if (!selected) onOpen(agent.id);
     });
@@ -348,6 +527,8 @@ var MimamoriCards = (function () {
   // Draws `agents` into `container`. `folded` holds the numbers of the groups folded away.
   function draw(container, agents, options) {
     live = [];
+    answering = options.answering || null;
+    forgetDrafts(agents);
     container.textContent = '';
     core.groups(agents).forEach(function (entry) {
       var folded = options.folded.indexOf(entry.group.n) >= 0;
@@ -359,6 +540,17 @@ var MimamoriCards = (function () {
       });
     });
     tick(options.now);
+  }
+
+  // Drops what was chosen for requests no longer waiting.
+  function forgetDrafts(agents) {
+    var waiting = {};
+    agents.forEach(function (agent) {
+      if (agent.permissionRequest) waiting[agent.permissionRequest.id] = true;
+    });
+    Object.keys(drafts).forEach(function (id) {
+      if (!waiting[id]) delete drafts[id];
+    });
   }
 
   // A time of day: a step's to the second, a turn's to the minute.
@@ -432,6 +624,7 @@ var MimamoriCards = (function () {
   // between redraws, so the keyboard stays where it was.
   function drawActions(container, agent, actions, options) {
     live = [];
+    answering = options.answering || null;
     var nav = container.firstChild;
     if (!nav || nav.getAttribute('data-actions') !== options.id) {
       container.textContent = '';

@@ -287,10 +287,10 @@ final class CompanionPublisher {
 // MARK: Cards
 
 extension AppModel {
-    /// Lets paired phones answer permission requests through `AgentHub.answerPermission`, and
-    /// sends them each request as it comes and goes.
+    /// Lets paired phones and browsers answer permission requests through
+    /// `AgentHub.answerPermission`, and sends them each request as it comes and goes.
     func connectCompanionToPermissions() {
-        companion.permissionRequests = { [weak self] in
+        let requests: () -> (answering: Bool, pending: Set<String>, questions: [String: Set<String>]) = { [weak self] in
             guard let self else { return (false, [], [:]) }
             let pending = self.agentHub.pendingPermissions.values
             let questions = pending.reduce(into: [String: Set<String>]()) { result, request in
@@ -298,12 +298,18 @@ extension AppModel {
             }
             return (self.settings.answerPermissionsInMimamori, Set(pending.map(\.id)), questions)
         }
-        companion.onAnswer = { [weak self] id, allow, phone in
-            self?.agentHub.answerPermission(id, allow: allow, phone: phone)
+        let answer: (String, Bool, String) -> Void = { [weak self] id, allow, device in
+            self?.agentHub.answerPermission(id, allow: allow, phone: device)
         }
-        companion.onAnswerQuestions = { [weak self] id, answers, phone in
-            self?.agentHub.answerQuestions(id, answers: answers, phone: phone)
+        let answerQuestions: (String, [String: String], String) -> Void = { [weak self] id, answers, device in
+            self?.agentHub.answerQuestions(id, answers: answers, phone: device)
         }
+        companion.permissionRequests = requests
+        companion.onAnswer = answer
+        companion.onAnswerQuestions = answerQuestions
+        statusBoard.permissionRequests = requests
+        statusBoard.onAnswer = answer
+        statusBoard.onAnswerQuestions = answerQuestions
         agentHub.onPermissionsChange = { [weak self] in
             guard let self else { return }
             self.companion.updateSoon { [weak self] in self?.companionAgents() ?? [] }

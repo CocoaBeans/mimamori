@@ -10,6 +10,8 @@ public enum StatusBoardFile: String, CaseIterable, Sendable {
     case core = "board-core.js"
     /// The Agents view's cards.
     case cards = "cards.js"
+    /// Answering from a paired browser: its pairing, and signing its answers.
+    case answers = "answers.js"
     /// The icon an iPad shows for the board on its Home Screen.
     case icon = "icon-180.png"
 
@@ -17,7 +19,7 @@ public enum StatusBoardFile: String, CaseIterable, Sendable {
         switch self {
         case .page: "text/html; charset=utf-8"
         case .style: "text/css; charset=utf-8"
-        case .script, .core, .cards: "text/javascript; charset=utf-8"
+        case .script, .core, .cards, .answers: "text/javascript; charset=utf-8"
         case .icon: "image/png"
         }
     }

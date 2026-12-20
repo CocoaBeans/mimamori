@@ -189,6 +189,7 @@ final class AppModel {
         companion.cloudForEveryPhone = debugFlags.contains("companion:cloud")
         companion.setOn(companionWanted(settings))
         statusBoard.onPortChange = { [weak self] port in self?.statusBoardMoved(to: port) }
+        statusBoard.tailnetName = settings.statusBoardTailnetName
         applyStatusBoard(settings)
         #if DEBUG
         DebugHooks.start(model: self)
@@ -824,6 +825,9 @@ final class AppModel {
             || old.statusBoardPort != newValue.statusBoardPort {
             applyStatusBoard(newValue)
         }
+        if old.statusBoardTailnetName != newValue.statusBoardTailnetName {
+            statusBoard.tailnetName = newValue.statusBoardTailnetName
+        }
     }
 
     func settingsBinding<T>(_ keyPath: WritableKeyPath<AppSettings, T>) -> (get: () -> T, set: (T) -> Void) {
@@ -880,6 +884,11 @@ final class AppModel {
 
     /// The board's link, while it's on.
     var statusBoardLink: URL? { statusBoard.link(key: settings.statusBoardKey) }
+
+    /// The link that pairs a browser to answer from the board, over HTTPS on the tailnet.
+    func statusBoardPairingLink(for code: StatusBoardPairingCode) -> URL? {
+        statusBoard.pairingLink(for: code, key: settings.statusBoardKey)
+    }
 
     /// Makes the board's link new: the old one stops working at once.
     func newStatusBoardLink() {
