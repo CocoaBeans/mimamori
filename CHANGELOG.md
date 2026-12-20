@@ -38,7 +38,8 @@ the ones the update window and the release page show, are in [docs/releases](doc
 
 - **A card no longer runs past the iPhone's screen**: where the clocks and the worktree's changes
   don't fit on one line, as with larger text, the changes move to a line of their own, and drop
-  their count to review and then their bar if they still don't fit.
+  their count to review and then their bar if they still don't fit
+  ([#143](https://github.com/CocoaBeans/mimamori/pull/143)).
 
 ## [1.8.0] - 2026-12-17
 
