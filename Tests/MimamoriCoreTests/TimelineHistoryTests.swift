@@ -26,7 +26,7 @@ struct TimelineHistoryTests {
             step("d", "Glob", from: 32, to: 33, subagent: "x2"),
             step("e", "Grep", from: 34, to: 35, subagent: "x1"),
         ])
-        #expect(history.steps.map(\.id) == ["a", "b", "c", "d", "e"])
+        #expect(history.steps.map(\.callID) == ["a", "b", "c", "d", "e"])
         // In the order each began.
         #expect(history.lanes.map(\.id) == ["session:s1", "session:s2"])
         #expect(history.lanes.map(\.agent) == ["claude", "hermes"])
@@ -39,7 +39,7 @@ struct TimelineHistoryTests {
         let waiting = TimelineLiveCall(sessionID: "s1", agent: "claude", call: open, waiting: true)
         let history = TimelineHistory(lines: [step("a", "Read", from: 10, to: 11)], live: [waiting])
         let live = history.steps.last
-        #expect(live?.id == "live" && live?.isRunning == true && live?.waiting == true && live?.outcome == nil)
+        #expect(live?.callID == "live" && live?.isRunning == true && live?.waiting == true && live?.outcome == nil)
         #expect(live?.end(now: at(50)) == at(50))
         // Once it has ended, its line wins.
         let ended = TimelineHistory(lines: [step("a", "Read", from: 10, to: 11), step("live", "Bash", from: 40, to: 45)],
@@ -54,7 +54,7 @@ struct TimelineHistoryTests {
             // Hooks moved the start back after the turn began.
             turn(-3, 60, prompt: "Add a form"),
             turn(100, nil, prompt: "Now the tests"),
-        ])
+        ], inTurn: ["session:s1"])
         #expect(history.turns.count == 2)
         #expect(history.turns[0].startedAt == at(-3) && history.turns[0].endedAt == at(60))
         #expect(history.turns[0].prompt == "Add a form")
@@ -70,17 +70,38 @@ struct TimelineHistoryTests {
         #expect(history.turns.map(\.endedAt) == [at(50), at(80)])
     }
 
+    @Test func aTurnLeftOpenInALaneNoLongerInOneEndsAtItsLastStep() {
+        let lines = [turn(0, nil), step("a", "Read", from: 5, to: 8), step("b", "Edit", from: 9, to: 12)]
+        // Mimamori quit before the end came, and the session is gone.
+        #expect(TimelineHistory(lines: lines).turns.map(\.endedAt) == [at(12)])
+        // Still in it.
+        #expect(TimelineHistory(lines: lines, inTurn: ["session:s1"]).turns.map(\.endedAt) == [nil])
+        // A call still open says so too.
+        let open = AgentToolCall(id: "c", toolName: "Bash", summary: nil, filePath: nil, startedAt: at(20))
+        let live = TimelineLiveCall(sessionID: "s1", agent: "claude", call: open, waiting: false)
+        #expect(TimelineHistory(lines: lines, live: [live]).turns.map(\.endedAt) == [nil])
+        // With no step, it ends where it began.
+        #expect(TimelineHistory(lines: [turn(0, nil)]).turns.map(\.endedAt) == [at(0)])
+    }
+
+    @Test func twoSessionsMayShareACallID() {
+        let history = TimelineHistory(lines: [step("call_0", "Read", from: 10, to: 11),
+                                              step("call_0", "Read", from: 20, to: 21, session: "s2")])
+        #expect(history.steps.map(\.laneID) == ["session:s1", "session:s2"])
+        #expect(Set(history.steps.map(\.id)).count == 2)
+    }
+
     @Test func findsStepsAndTurnsAroundAMoment() {
         let history = TimelineHistory(lines: [
             turn(0, 40), step("a", "Read", from: 1, to: 10), step("b", "Edit", from: 5, to: 6), step("c", "Bash", from: 20, to: 30),
             turn(50, 90), step("d", "Edit", from: 55, to: 56),
         ])
         // Of two running at once, the one that started last.
-        #expect(history.step(at: at(5.5), now: at(100))?.id == "b")
-        #expect(history.step(at: at(8), now: at(100))?.id == "a")
+        #expect(history.step(at: at(5.5), now: at(100))?.callID == "b")
+        #expect(history.step(at: at(8), now: at(100))?.callID == "a")
         #expect(history.step(at: at(15), now: at(100)) == nil)
-        #expect(history.step(before: at(20))?.id == "b")
-        #expect(history.step(after: at(20))?.id == "d")
+        #expect(history.step(before: at(20))?.callID == "b")
+        #expect(history.step(after: at(20))?.callID == "d")
         #expect(history.step(after: at(55)) == nil)
         #expect(history.turn(after: at(0))?.startedAt == at(50))
         #expect(history.turn(before: at(50))?.startedAt == at(0))
@@ -189,6 +210,22 @@ struct TimelinePlayheadTests {
         #expect(history.snapshots.map(\.commitOID) == ["c-s1", "c-s2", "c-s3"])
     }
 
+    @Test func aSnapshotGoesWithItsOwnSessionsStepWhenCallIDsRepeat() throws {
+        let line = { (session: String, from: TimeInterval) in
+            StepLogLine(step: StepRecord(worktree: "/w", sessionID: session, agent: "omp", agentID: nil, callID: "call_0",
+                                         tool: "Edit", summary: nil, path: nil, startedAt: self.at(from),
+                                         finishedAt: self.at(from + 2), outcome: .finished))
+        }
+        let history = TimelineHistory(lines: [line("s1", 10), line("s2", 50)],
+                                      snapshots: [snapshot("one", at: 12.5, step: "call_0"), snapshot("two", at: 52.5, step: "call_0")])
+        let first = try #require(history.files(at: at(11), now: at(100)))
+        let second = try #require(history.files(at: at(51), now: at(100)))
+        #expect(first.snapshot.id.hasSuffix("one") && first.afterStep)
+        #expect(second.snapshot.id.hasSuffix("two") && second.afterStep)
+        #expect(history.step(tiedTo: second.snapshot)?.laneID == "session:s2")
+        #expect(history.step(tiedTo: first.snapshot)?.laneID == "session:s1")
+    }
+
     @Test func whatChangedHereComparesWithTheSnapshotBefore() {
         let snapshots = history.snapshots
         #expect(history.comparison(for: snapshots[2], compare: .changedHere, branchPoint: nil) == TimelineComparison(from: "c-s2", to: "c-s3"))
@@ -255,11 +292,11 @@ extension TimelineHistoryTests {
             step("long", "Bash", from: 10, to: 40), step("short", "Read", from: 20, to: 22),
             step("late", "Edit", from: 100, to: 101),
         ], live: [TimelineLiveCall(sessionID: "s1", agent: "claude", call: open, waiting: false)])
-        #expect(history.step(at: at(21), now: at(200))?.id == "short")
-        #expect(history.step(at: at(30), now: at(200))?.id == "long")
+        #expect(history.step(at: at(21), now: at(200))?.callID == "short")
+        #expect(history.step(at: at(30), now: at(200))?.callID == "long")
         // Between finished steps, the call open since the start still covers it.
-        #expect(history.step(at: at(60), now: at(200))?.id == "open")
-        #expect(history.step(at: at(100.5), now: at(200))?.id == "late")
+        #expect(history.step(at: at(60), now: at(200))?.callID == "open")
+        #expect(history.step(at: at(100.5), now: at(200))?.callID == "late")
         let closed = TimelineHistory(lines: [step("a", "Read", from: 10, to: 12)])
         #expect(closed.step(at: at(50), now: at(60)) == nil && closed.step(at: at(5), now: at(60)) == nil)
     }

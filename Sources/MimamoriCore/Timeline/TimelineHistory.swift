@@ -2,7 +2,10 @@ import Foundation
 
 /// One step on the Timeline window's tracks: a call from the step log, or one still open.
 public struct TimelineStep: Sendable, Hashable, Identifiable {
-    public var id: String
+    /// Its lane's and its call's: an agent's call ids may come from its model, and two sessions'
+    /// can be the same.
+    public var id: String { laneID + " " + callID }
+    public var callID: String
     public var laneID: String
     /// The subagent that took it; nil for the agent itself.
     public var agentID: String?
@@ -86,7 +89,10 @@ public struct TimelineHistory: Sendable, Equatable {
     /// The longest a finished step ran, which bounds how far back one can still cover a moment.
     private(set) var longestSettled: TimeInterval = 0
 
-    public init(lines: [StepLogLine], live: [TimelineLiveCall] = [], snapshots: [SnapshotRecord] = []) {
+    /// `inTurn`: the lanes whose session is in a turn now. A turn left open in any other lane, its
+    /// end never told (Mimamori quit before it came), ends at the lane's last step.
+    public init(lines: [StepLogLine], live: [TimelineLiveCall] = [], snapshots: [SnapshotRecord] = [],
+                inTurn: Set<String> = []) {
         self.snapshots = snapshots.sorted { ($0.date, $0.id) < ($1.date, $1.id) }
         var seenSteps = Set<String>()
         var laneOrder: [String] = []
@@ -105,9 +111,10 @@ public struct TimelineHistory: Sendable, Equatable {
 
         var turnRecords: [TurnRecord] = []
         for line in lines {
-            if let step = line.step, seenSteps.insert(step.callID).inserted {
+            if let step = line.step,
+               seenSteps.insert(TimelineLane.id(session: step.sessionID, agent: step.agent) + " " + step.callID).inserted {
                 let laneID = lane(session: step.sessionID, agent: step.agent, at: step.startedAt)
-                steps.append(TimelineStep(id: step.callID, laneID: laneID, agentID: step.agentID, tool: step.tool,
+                steps.append(TimelineStep(callID: step.callID, laneID: laneID, agentID: step.agentID, tool: step.tool,
                                           summary: step.summary, path: step.path, startedAt: step.startedAt,
                                           finishedAt: step.finishedAt, outcome: step.outcome, waiting: false))
             }
@@ -117,9 +124,10 @@ public struct TimelineHistory: Sendable, Equatable {
             }
         }
         // A call still open has no line yet; one that has ended since takes its line.
-        for open in live where seenSteps.insert(open.call.id).inserted {
+        for open in live
+        where seenSteps.insert(TimelineLane.id(session: open.sessionID, agent: open.agent) + " " + open.call.id).inserted {
             let laneID = lane(session: open.sessionID, agent: open.agent, at: open.call.startedAt)
-            steps.append(TimelineStep(id: open.call.id, laneID: laneID, agentID: open.call.agentID, tool: open.call.toolName,
+            steps.append(TimelineStep(callID: open.call.id, laneID: laneID, agentID: open.call.agentID, tool: open.call.toolName,
                                       summary: open.call.summary, path: open.call.filePath, startedAt: open.call.startedAt,
                                       finishedAt: nil, outcome: nil, waiting: open.waiting))
         }
@@ -136,6 +144,13 @@ public struct TimelineHistory: Sendable, Equatable {
         let settled = steps.compactMap { step in step.finishedAt.map { step.startedAt...max($0, step.startedAt) } }
         settledBusy = TimelineScale.merge(settled + self.snapshots.map { $0.date...$0.date }, within: TimelineScale.foldAfter)
         turns = Self.mergeTurns(turnRecords)
+        // A lane with a call still open is in a turn, whatever its status says.
+        let busyLanes = inTurn.union(runningSteps.map(\.laneID))
+        for index in turns.indices where turns[index].endedAt == nil && !busyLanes.contains(turns[index].laneID) {
+            let turn = turns[index]
+            let lastStep = steps.last { $0.laneID == turn.laneID && $0.startedAt >= turn.startedAt }
+            turns[index].endedAt = max(turn.startedAt, lastStep?.finishedAt ?? turn.startedAt)
+        }
         lanes = laneOrder.compactMap { lanesByID[$0] }
             .sorted { (firstSeen[$0.id] ?? .distantFuture) < (firstSeen[$1.id] ?? .distantFuture) }
     }

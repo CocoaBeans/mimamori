@@ -61,17 +61,23 @@ extension TimelineHistory {
     /// The snapshot for the playhead: on an edit step, the one taken after it; otherwise the
     /// latest at or before it. Nil before the oldest kept snapshot.
     public func files(at date: Date, now: Date) -> TimelineFiles? {
-        if let step = step(at: date, now: now), step.category == .edit,
-           let own = snapshots.last(where: { $0.stepID == step.id }) {
+        if let step = step(at: date, now: now), step.category == .edit, let own = snapshot(after: step) {
             return TimelineFiles(snapshot: own, afterStep: true)
         }
         guard let latest = snapshots.last(where: { $0.date <= date }) else { return nil }
         return TimelineFiles(snapshot: latest, afterStep: false)
     }
 
-    /// The snapshot taken after the step `stepID`, if one was.
-    public func snapshot(after stepID: String) -> SnapshotRecord? {
-        snapshots.last { $0.stepID == stepID }
+    /// The snapshot taken after `step`, if one was: the first naming its call since it began, as
+    /// another session's step may share its call id.
+    public func snapshot(after step: TimelineStep) -> SnapshotRecord? {
+        snapshots.first { $0.stepID == step.callID && $0.date >= step.startedAt }
+    }
+
+    /// The step `snapshot` was taken after, if it was: the latest naming its call to start before it.
+    public func step(tiedTo snapshot: SnapshotRecord) -> TimelineStep? {
+        guard let callID = snapshot.stepID else { return nil }
+        return steps.last { $0.callID == callID && $0.startedAt <= snapshot.date }
     }
 
     public func snapshot(before date: Date) -> SnapshotRecord? {

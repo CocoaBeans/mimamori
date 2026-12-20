@@ -286,7 +286,7 @@ struct TimelineTracks: View {
     private func drawTie(in context: inout GraphicsContext, rows: TimelineRows, snapshotRow: TimelineRows.Row,
                          x: (Date) -> CGFloat) {
         guard let tiedStep, let step = history.steps.first(where: { $0.id == tiedStep }), let row = rows.row(for: step),
-              let snapshot = history.snapshot(after: tiedStep) else { return }
+              let snapshot = history.snapshot(after: step) else { return }
         let rect = Self.rect(for: step, row: row, now: now, x: x).insetBy(dx: -2, dy: -2)
         let center = CGPoint(x: x(snapshot.date), y: snapshotRow.y + snapshotRow.height / 2)
         let ring = Path(ellipseIn: CGRect(x: center.x - 8, y: center.y - 8, width: 16, height: 16))
@@ -305,13 +305,14 @@ struct TimelineTracks: View {
         if let row = rows.snapshots, point.y >= row.y, point.y <= row.y + row.height {
             let tolerance = 6 / scale.pointsPerSecond
             let near = history.snapshots.filter { $0.stepID != nil && abs($0.date.timeIntervalSince(at)) <= tolerance }
-            return near.min { abs($0.date.timeIntervalSince(at)) < abs($1.date.timeIntervalSince(at)) }?.stepID
+            let nearest = near.min { abs($0.date.timeIntervalSince(at)) < abs($1.date.timeIntervalSince(at)) }
+            return nearest.flatMap { history.step(tiedTo: $0) }?.id
         }
         guard let row = rows.rows.first(where: { point.y >= $0.y && point.y <= $0.y + $0.height }) else { return nil }
         let step = history.steps.last {
             $0.laneID == row.laneID && $0.agentID == row.subagent && $0.startedAt <= at && at <= $0.end(now: now)
         }
-        guard let step, history.snapshot(after: step.id) != nil else { return nil }
+        guard let step, history.snapshot(after: step) != nil else { return nil }
         return step.id
     }
 

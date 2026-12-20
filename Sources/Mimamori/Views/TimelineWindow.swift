@@ -51,6 +51,7 @@ struct WorktreeTimelineView: View {
     @State private var loaded = false
     @State private var history = TimelineHistory(lines: [])
     @State private var liveCalls: [TimelineLiveCall] = []
+    @State private var lanesInTurn: Set<String> = []
     @State private var now = Date()
     @State private var pointsPerSecond = 2.0
     /// The moment at the tracks' left edge.
@@ -204,7 +205,9 @@ struct WorktreeTimelineView: View {
     }
 
     private func rebuild() {
-        history = TimelineHistory(lines: lines, live: liveCalls, snapshots: session.snapshots)
+        // Fresh, so a turn that just began isn't taken for one left open.
+        lanesInTurn = model.agentHub.lanesInTurn(in: worktree)
+        history = TimelineHistory(lines: lines, live: liveCalls, snapshots: session.snapshots, inTurn: lanesInTurn)
         // What just came in may be dated after the clock, which moves on only now and then.
         now = max(now, Date())
     }
@@ -216,8 +219,10 @@ struct WorktreeTimelineView: View {
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(1))
             let calls = model.agentHub.liveCalls(in: worktree)
-            if calls != liveCalls {
+            let inTurn = model.agentHub.lanesInTurn(in: worktree)
+            if calls != liveCalls || inTurn != lanesInTurn {
                 liveCalls = calls
+                lanesInTurn = inTurn
                 rebuild()
             }
             if live || !liveCalls.isEmpty || Date().timeIntervalSince(now) >= 30 {
