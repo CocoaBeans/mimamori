@@ -32,6 +32,11 @@ struct ContentView: View {
                 openWindow(id: "help")
             }
             if model.overviewWindowOpen { openWindow(id: MenuBarPanel.pinnedWindowID) }
+            // "timeline" opens the selected worktree's Timeline; "timeline:<path>", that worktree's.
+            if let flag = model.debugFlags.first(where: { $0 == "timeline" || $0.hasPrefix("timeline:") }) {
+                let path = flag.hasPrefix("timeline:") ? String(flag.dropFirst("timeline:".count)) : nil
+                if let worktree = path ?? model.selectedWorktreeID { openWindow.timeline(for: worktree) }
+            }
             // "settings:<pane>": open Settings on that pane, as the attention popover's button does.
             if let tab = SettingsTab.allCases.first(where: { model.debugFlags.contains("settings:" + $0.rawValue) }) {
                 model.settingsTab = tab
@@ -135,6 +140,7 @@ struct ContentView: View {
     static let toolbarTips: [String: String] = [
         "Add Repository": "Watch another repository or worktree (⌘O)",
         "Agents": "Show every agent at a glance (⇧⌘A)",
+        "Timeline": "Scrub through the selected worktree's agent steps (⇧⌘T)",
         "Activity": "Show the activity feed (⌃⌘I)",
     ]
 
@@ -153,6 +159,7 @@ struct ContentView: View {
         }
         if !ActivityToolbar.isAvailable {
             AgentStatusPillItem()
+            ToolbarItem(placement: .primaryAction) { TimelineToolbarButton() }
             ToolbarItem(placement: .primaryAction) { AgentsToolbarButton() }
             ToolbarItem(placement: .primaryAction) { ActivityToolbarToggle() }
         }
@@ -174,6 +181,7 @@ struct DiffColumnToolbar: ToolbarContent {
         ToolbarItem { AgentStatusPill() }
             .sharedBackgroundVisibility(.hidden)
         if !activityOpen {
+            ToolbarItem { TimelineToolbarButton() }
             ToolbarItem { AgentsToolbarButton() }
             ToolbarItem { ActivityToolbarToggle() }
         }
@@ -252,6 +260,22 @@ struct AgentsToolbarButton: View {
             Label("Agents", systemImage: "sparkles.rectangle.stack")
         }
         .help(ContentView.toolbarTips["Agents"]!)
+    }
+}
+
+/// Opens the selected worktree's Timeline window.
+struct TimelineToolbarButton: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button {
+            if let worktree = model.selectedWorktreeID { openWindow.timeline(for: worktree) }
+        } label: {
+            Label("Timeline", systemImage: "chart.bar.xaxis")
+        }
+        .disabled(model.selectedWorktreeID == nil)
+        .help(ContentView.toolbarTips["Timeline"]!)
     }
 }
 

@@ -169,6 +169,7 @@ extension ActivityToolbar: ToolbarContent {
         }
         .sharedBackgroundVisibility(.hidden)
         ToolbarSpacer(.flexible)
+        ToolbarItem { TimelineToolbarButton() }
         ToolbarItem { AgentsToolbarButton() }
         ToolbarItem { ActivityToolbarToggle() }
     }

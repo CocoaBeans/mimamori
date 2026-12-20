@@ -40,6 +40,16 @@ struct MimamoriApp: App {
         .restorationBehavior(.disabled)
         .handlesExternalEvents(matching: [])
 
+        // One per worktree: its agents' steps along time, to scrub back through.
+        WindowGroup("Timeline", id: TimelineWindow.id, for: String.self) { $worktree in
+            TimelineWindow(worktree: worktree)
+                .environment(model)
+        }
+        .defaultSize(width: 1100, height: 720)
+        .windowResizability(.contentMinSize)
+        .restorationBehavior(.disabled)
+        .handlesExternalEvents(matching: [])
+
         Window("Agents", id: "agents") {
             AgentsWindowView()
                 .environment(model)
@@ -170,6 +180,8 @@ struct MimamoriCommands: Commands {
             Button("Take Snapshot Now") { if let session = model.selectedSession { Task { await session.takeSnapshotNow() } } }
             Button("Session Summary…") { if let session = model.selectedSession { openWindow.summary(for: session.id) } }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
+            Button("Timeline…") { if let session = model.selectedSession { openWindow.timeline(for: session.id) } }
+                .keyboardShortcut("t", modifiers: [.command, .shift])
             Divider()
             Button("Compare Uncommitted") { model.selectedSession?.setBaseline(.head) }
                 .keyboardShortcut("1")

@@ -21,6 +21,17 @@ extension AgentToolCategory {
         }
     }
 
+    /// In the Timeline window, where there's room to tell them apart, reads, searches and other
+    /// steps take three greys; the strip keeps one.
+    var timelineColor: Color {
+        switch self {
+        case .read: Color(white: 0.6)
+        case .search: Color(white: 0.74)
+        case .other: Color(white: 0.46)
+        default: color
+        }
+    }
+
     var color: Color {
         switch self {
         case .edit: .blue

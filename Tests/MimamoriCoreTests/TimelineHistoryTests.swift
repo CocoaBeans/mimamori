@@ -1,0 +1,144 @@
+import Foundation
+import Testing
+@testable import MimamoriCore
+
+@Suite("Timeline history")
+struct TimelineHistoryTests {
+    private let start = Date(timeIntervalSince1970: 1_800_000_000)
+    private func at(_ seconds: TimeInterval) -> Date { start.addingTimeInterval(seconds) }
+
+    private func step(_ id: String, _ tool: String, from: TimeInterval, to: TimeInterval, session: String = "s1",
+                      agent: String = "claude", subagent: String? = nil, outcome: StepOutcome = .finished) -> StepLogLine {
+        StepLogLine(step: StepRecord(worktree: "/w", sessionID: session, agent: agent, agentID: subagent, callID: id, tool: tool,
+                                     summary: nil, path: nil, startedAt: at(from), finishedAt: at(to), outcome: outcome))
+    }
+
+    private func turn(_ from: TimeInterval, _ to: TimeInterval?, session: String = "s1", prompt: String? = nil) -> StepLogLine {
+        StepLogLine(turn: TurnRecord(worktree: "/w", sessionID: session, agent: "claude", startedAt: at(from),
+                                     endedAt: to.map(at), prompt: prompt))
+    }
+
+    @Test func groupsStepsIntoLanesBySession() {
+        let history = TimelineHistory(lines: [
+            step("b", "Edit", from: 20, to: 22, session: "s2", agent: "hermes"),
+            step("a", "Read", from: 10, to: 11),
+            step("c", "Grep", from: 30, to: 31, subagent: "x1"),
+            step("d", "Glob", from: 32, to: 33, subagent: "x2"),
+            step("e", "Grep", from: 34, to: 35, subagent: "x1"),
+        ])
+        #expect(history.steps.map(\.id) == ["a", "b", "c", "d", "e"])
+        // In the order each began.
+        #expect(history.lanes.map(\.id) == ["session:s1", "session:s2"])
+        #expect(history.lanes.map(\.agent) == ["claude", "hermes"])
+        #expect(history.lanes.first?.subagents == ["x1", "x2"])
+        #expect(history.start == at(10))
+    }
+
+    @Test func anOpenCallJoinsUntilItsLineComes() {
+        let open = AgentToolCall(id: "live", toolName: "Bash", summary: "make", filePath: nil, startedAt: at(40))
+        let waiting = TimelineLiveCall(sessionID: "s1", agent: "claude", call: open, waiting: true)
+        let history = TimelineHistory(lines: [step("a", "Read", from: 10, to: 11)], live: [waiting])
+        let live = history.steps.last
+        #expect(live?.id == "live" && live?.isRunning == true && live?.waiting == true && live?.outcome == nil)
+        #expect(live?.end(now: at(50)) == at(50))
+        // Once it has ended, its line wins.
+        let ended = TimelineHistory(lines: [step("a", "Read", from: 10, to: 11), step("live", "Bash", from: 40, to: 45)],
+                                    live: [waiting])
+        #expect(ended.steps.count == 2 && ended.steps.last?.isRunning == false)
+    }
+
+    @Test func aTurnsEndReplacesItsStart() {
+        let history = TimelineHistory(lines: [
+            turn(0, nil, prompt: "Add a form"),
+            step("a", "Edit", from: 5, to: 6),
+            // Hooks moved the start back after the turn began.
+            turn(-3, 60, prompt: "Add a form"),
+            turn(100, nil, prompt: "Now the tests"),
+        ])
+        #expect(history.turns.count == 2)
+        #expect(history.turns[0].startedAt == at(-3) && history.turns[0].endedAt == at(60))
+        #expect(history.turns[0].prompt == "Add a form")
+        #expect(history.turns[1].endedAt == nil && history.turns[1].end(now: at(130)) == at(130))
+        #expect(history.latestTurn?.prompt == "Now the tests")
+        #expect(history.turn(in: "session:s1", at: at(30), now: at(130))?.prompt == "Add a form")
+        #expect(history.turn(in: "session:s1", at: at(80), now: at(130)) == nil)
+    }
+
+    @Test func aTurnWhoseEndNeverCameEndsAtTheNext() {
+        let history = TimelineHistory(lines: [turn(0, nil), turn(50, nil), turn(50, 80)])
+        #expect(history.turns.map(\.startedAt) == [at(0), at(50)])
+        #expect(history.turns.map(\.endedAt) == [at(50), at(80)])
+    }
+
+    @Test func findsStepsAndTurnsAroundAMoment() {
+        let history = TimelineHistory(lines: [
+            turn(0, 40), step("a", "Read", from: 1, to: 10), step("b", "Edit", from: 5, to: 6), step("c", "Bash", from: 20, to: 30),
+            turn(50, 90), step("d", "Edit", from: 55, to: 56),
+        ])
+        // Of two running at once, the one that started last.
+        #expect(history.step(at: at(5.5), now: at(100))?.id == "b")
+        #expect(history.step(at: at(8), now: at(100))?.id == "a")
+        #expect(history.step(at: at(15), now: at(100)) == nil)
+        #expect(history.step(before: at(20))?.id == "b")
+        #expect(history.step(after: at(20))?.id == "d")
+        #expect(history.step(after: at(55)) == nil)
+        #expect(history.turn(after: at(0))?.startedAt == at(50))
+        #expect(history.turn(before: at(50))?.startedAt == at(0))
+        #expect(history.snap(at(19.5), within: 1) == at(20))
+        #expect(history.snap(at(17), within: 1) == at(17))
+    }
+
+    @Test func countsTheKindsAndStatesInView() {
+        let open = AgentToolCall(id: "o", toolName: "Bash", summary: nil, filePath: nil, startedAt: at(25))
+        let history = TimelineHistory(lines: [
+            step("a", "Edit", from: 1, to: 2), step("b", "Edit", from: 3, to: 4, outcome: .denied),
+            step("c", "Read", from: 100, to: 101),
+            turn(0, 30), turn(90, 120),
+        ], live: [TimelineLiveCall(sessionID: "s1", agent: "claude", call: open, waiting: false)])
+        let counts = history.counts(in: at(0)...at(50), now: at(60))
+        #expect(counts[.kind(.edit)] == 2 && counts[.kind(.command)] == 1 && counts[.kind(.read)] == nil)
+        #expect(counts[.failed] == 1 && counts[.running] == 1 && counts[.waiting] == nil)
+        #expect(counts[.turn] == 1)
+    }
+}
+
+@Suite("Timeline scale")
+struct TimelineScaleTests {
+    private let start = Date(timeIntervalSince1970: 1_800_000_000)
+    private func at(_ seconds: TimeInterval) -> Date { start.addingTimeInterval(seconds) }
+
+    @Test func drawsABusyStretchToScale() {
+        let scale = TimelineScale(start: at(0), end: at(100), busy: [at(0)...at(40), at(60)...at(100)], pointsPerSecond: 2)
+        #expect(scale.folds.isEmpty)
+        #expect(scale.totalWidth == 200)
+        #expect(scale.x(for: at(50)) == 100)
+        #expect(scale.date(at: 100) == at(50))
+        #expect(scale.x(for: at(-10)) == 0 && scale.x(for: at(500)) == 200)
+    }
+
+    @Test func foldsALongQuiet() {
+        let scale = TimelineScale(start: at(0), end: at(4_000), busy: [at(0)...at(100), at(3_000)...at(3_100)], pointsPerSecond: 1)
+        let fold = try? #require(scale.folds.first)
+        #expect(scale.folds.count == 2)
+        #expect(fold?.start == at(100) && fold?.end == at(3_000))
+        // 100 + break + 100, then the quiet after the last step folds too.
+        #expect(scale.totalWidth == 100 + TimelineScale.foldWidth + 100 + TimelineScale.foldWidth)
+        #expect(scale.x(for: at(3_000)) == 100 + TimelineScale.foldWidth)
+        #expect(scale.x(for: at(3_050)) == 150 + TimelineScale.foldWidth)
+        #expect(scale.date(at: 150 + TimelineScale.foldWidth) == at(3_050))
+        // Across a break, time runs quickly.
+        #expect(scale.date(at: 100 + TimelineScale.foldWidth / 2) == at(1_550))
+    }
+
+    @Test func aBreakYouOpenIsDrawnInFull() {
+        let busy = [at(0)...at(100), at(3_000)...at(3_100)]
+        let scale = TimelineScale(start: at(0), end: at(3_100), busy: busy, pointsPerSecond: 1, unfolded: [at(100)])
+        #expect(scale.folds.isEmpty)
+        #expect(scale.totalWidth == 3_100)
+    }
+
+    @Test func aShortQuietStays() {
+        let scale = TimelineScale(start: at(0), end: at(700), busy: [at(0)...at(10), at(500)...at(700)], pointsPerSecond: 1)
+        #expect(scale.folds.isEmpty && scale.totalWidth == 700)
+    }
+}

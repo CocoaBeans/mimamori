@@ -11,6 +11,8 @@ public enum TimelineLegendItem: Hashable, Sendable, Identifiable {
     case waiting
     /// A step that failed: red, with a notch cut from its corner.
     case failed
+    /// The Timeline window's own: a turn's shaded band, and a long quiet folded into a break.
+    case turn, foldedGap
 
     public var id: String {
         switch self {
@@ -18,6 +20,8 @@ public enum TimelineLegendItem: Hashable, Sendable, Identifiable {
         case .running: "running"
         case .waiting: "waiting"
         case .failed: "failed"
+        case .turn: "turn"
+        case .foldedGap: "foldedGap"
         }
     }
 
@@ -27,6 +31,9 @@ public enum TimelineLegendItem: Hashable, Sendable, Identifiable {
         .kind(.subagent), .kind(.question), .kind(.other),
         .running, .waiting, .failed,
     ]
+
+    /// The Timeline window's key: the strip's, then what only its tracks draw.
+    public static let timeline: [TimelineLegendItem] = all + [.turn, .foldedGap]
 
     public var title: String {
         switch self {
@@ -44,6 +51,8 @@ public enum TimelineLegendItem: Hashable, Sendable, Identifiable {
         case .running: "Running"
         case .waiting: "Waiting on you"
         case .failed: "Failed"
+        case .turn: "Turn"
+        case .foldedGap: "Folded quiet"
         }
     }
 
@@ -64,6 +73,8 @@ public enum TimelineLegendItem: Hashable, Sendable, Identifiable {
         case .running: "Still running: the kind's colour, faded."
         case .waiting: "Waiting for your permission: an orange outline that pulses."
         case .failed: "Failed, was denied or was interrupted: red, with a notch."
+        case .turn: "A turn, from your prompt to its end: a shaded band behind its steps."
+        case .foldedGap: "More than ten minutes with no step, folded into a break. Click it to open it."
         }
     }
 
@@ -75,6 +86,7 @@ public enum TimelineLegendItem: Hashable, Sendable, Identifiable {
         case .running: timeline.marks.count { $0.running }
         case .waiting: timeline.marks.count { $0.waiting }
         case .failed: timeline.marks.count { $0.failed }
+        case .turn, .foldedGap: 0
         }
     }
 }

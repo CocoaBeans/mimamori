@@ -154,9 +154,9 @@ ago?") with the turn timeline strip built since.
 ### Opening it
 
 - From the **Agents window**: click a card's strip to open the window zoomed to that turn. The
-  card's context menu and hover buttons also get *Show Timeline*.
-- From the **main window**: *View › Show Timeline* (⇧⌘T, not taken in the app today), the
-  worktree's context menu in the sidebar, and a toolbar button.
+  card's context menu and hover buttons also get *Timeline…*.
+- From the **main window**: *Monitor › Timeline…* (⇧⌘T, not taken in the app today), beside
+  Session Summary, the worktree's context menu in the sidebar, and a toolbar button.
 - One window per worktree. Opening it again brings that window forward and zooms it to the turn
   asked for.
 
@@ -281,7 +281,7 @@ behaviour changes, and adds a CHANGELOG line under *Unreleased* with its PR link
    - `TimelineHistory`, `TimelineScale` and `TimelinePlayhead` (without snapshots), with tests.
    - The window: tracks drawn in a single `Canvas` (not a view per mark), the overview, zoom,
      folded gaps, Live, the keys, the step pane and the legend row with counts.
-   - Opening it from the Agents window, the View menu, the sidebar and the toolbar.
+   - Opening it from the Agents window, the Monitor menu, the sidebar and the toolbar.
    - Debug flags `timeline:<worktree>` and `timeline-at:<HH:MM:SS>`, for screenshots, listed in
      the README's *Debug hooks*.
    - Help: a Timeline section in the Agents topic, and ⇧⌘T in Shortcuts.

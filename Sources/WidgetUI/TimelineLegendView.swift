@@ -7,10 +7,11 @@ struct TimelineLegendView: View {
     var timeline: TurnTimeline? = nil
     /// Each line's meaning under its name, for Help; the popover keeps them in tooltips.
     var showsMeanings = false
+    var items: [TimelineLegendItem] = TimelineLegendItem.all
 
     var body: some View {
         VStack(alignment: .leading, spacing: showsMeanings ? 6 : 4) {
-            ForEach(TimelineLegendItem.all) { item in
+            ForEach(items) { item in
                 HStack(alignment: showsMeanings ? .firstTextBaseline : .center, spacing: 8) {
                     TimelineLegendSwatch(item: item)
                         .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
@@ -43,7 +44,7 @@ struct TimelineLegendView: View {
         switch item {
         case .kind(let category):
             Image(systemName: category.symbol).foregroundStyle(category.color)
-        case .running, .waiting, .failed:
+        case .running, .waiting, .failed, .turn, .foldedGap:
             Color.clear.frame(width: 1, height: 1)
         }
     }
@@ -58,6 +59,8 @@ struct TimelineLegendView: View {
 /// One item's mark, as the strip draws it.
 struct TimelineLegendSwatch: View {
     let item: TimelineLegendItem
+    /// The Timeline window's three greys, rather than the strip's one.
+    var separatesGreys = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -65,13 +68,20 @@ struct TimelineLegendSwatch: View {
             let rect = CGRect(origin: .zero, size: size)
             switch item {
             case .kind(let category):
-                context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(category.color))
+                let color = separatesGreys ? category.timelineColor : category.color
+                context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(color))
             case .running:
                 context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(AgentToolCategory.edit.color.opacity(0.6)))
             case .waiting:
                 TurnTimelineStrip.drawWaiting(rect, in: &context)
             case .failed:
                 context.fill(TurnTimelineStrip.notched(rect), with: .color(.red))
+            case .turn:
+                context.fill(Path(rect), with: .color(Color.accentColor.opacity(0.14)))
+                context.fill(Path(CGRect(x: 0, y: 0, width: 1.5, height: size.height)), with: .color(Color.accentColor.opacity(0.6)))
+            case .foldedGap:
+                context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(Color.secondary.opacity(0.18)))
+                context.draw(Text("⋯").font(.system(size: 8, weight: .bold)), at: CGPoint(x: rect.midX, y: rect.midY))
             }
         }
         .frame(width: 18, height: 8)

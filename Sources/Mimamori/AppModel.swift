@@ -53,6 +53,12 @@ final class AppModel {
     private let activityLog: ActivityLog
     /// Every agent step and turn, kept as long as the feed, for the Timeline window.
     let stepLog: StepLog
+    /// How many Timeline windows each worktree has open: only those get steps as they come.
+    @ObservationIgnored private var openTimelines: [String: Int] = [:]
+    /// Steps and turns recorded since a worktree's Timeline window opened.
+    private(set) var timelineLines: [String: [StepLogLine]] = [:]
+    /// A moment a Timeline window should show, asked for by whatever opened it: a card's turn.
+    var timelineFocus: [String: Date] = [:]
     /// Repository awaiting the user's confirmation in the sidebar's dialog.
     var repositoryPendingRemoval: RepositoryEntry?
     /// Agents put to sleep, to be woken on their sessions.
@@ -1057,6 +1063,29 @@ final class AppModel {
             }
         }
         stepLog.append(lines)
+        if openTimelines[worktree, default: 0] > 0, !lines.isEmpty {
+            timelineLines[worktree, default: []] += lines
+        }
+    }
+
+    /// A Timeline window for `worktree` opened: steps recorded from now on are kept for it.
+    func timelineOpened(_ worktree: String) {
+        openTimelines[worktree, default: 0] += 1
+    }
+
+    func timelineClosed(_ worktree: String) {
+        let count = openTimelines[worktree, default: 1] - 1
+        openTimelines[worktree] = count > 0 ? count : nil
+        if count <= 0 { timelineLines[worktree] = nil }
+    }
+
+    /// The worktree's steps and turns on disk, read off the main thread.
+    func loadTimelineLines(for worktree: String) async -> [StepLogLine] {
+        let log = stepLog
+        return await Task.detached(priority: .userInitiated) {
+            log.flush()
+            return log.load().filter { $0.worktree == worktree }
+        }.value
     }
 
     private func record(agentNotes notes: [AgentNote], agent: AgentKind, worktree: String) {

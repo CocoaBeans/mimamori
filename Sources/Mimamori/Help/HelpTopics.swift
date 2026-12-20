@@ -167,6 +167,16 @@ struct HelpTopic: Identifiable {
             {legend}
             Reads, searches and other steps share one grey; the step lines' symbols tell them apart.
 
+            ## The Timeline window
+            **Monitor › Timeline…** (⇧⌘T) opens a worktree's whole agent history in a window of its own: every agent session on a lane, its subagents in thin rows beneath, each turn shaded under its steps. Click an agent's strip in the Agents window to open it on that turn, or choose **Timeline…** from a card's or a worktree's context menu, or the toolbar.
+            - Drag along the tracks to move the playhead: the step under it, its agent, its times and how it ended show below, with the turn's prompt and its other steps. Click a step in that list to move to it.
+            - **←** and **→** go to the previous and next step, **⇧←** and **⇧→** to the previous and next turn.
+            - Scroll sideways to move along, and ⌘-scroll or pinch to zoom; **⌘−**, **⌘=** and **⌘0** zoom out, in, and back to the latest turn. Drag the box in the strip at the top to jump anywhere in the history.
+            - Quiet stretches of more than ten minutes fold into a narrow band marked with how long they lasted; click one to open it out.
+            - While the playhead follows now, the window keeps up with the agents as they work. Moving it stops that; **Live** (End) follows again.
+
+            The key under the tracks counts what is in view. In this window reads, searches and other steps each get their own grey.
+
             ## Answer permission requests
             When Claude Code asks permission for a tool call, **Allow** and **Deny** appear in the agent's banner, on its card in the Agents window and in the notification. Claude Code shows its own prompt at the same time and takes whichever answer comes first, so answer wherever you are. When Claude asks you questions, its options appear in their place: choose one for each question (or several, where it allows), or write your own, then **Answer**. **Dismiss** takes the buttons away without answering, to answer in the agent's own prompt. A deny rule in your Claude Code settings always wins.
 
@@ -353,6 +363,7 @@ struct HelpTopic: Identifiable {
             - **⇧⌘A** Agents
             - **⌃⌘I** the activity feed (View › Show Inspector)
             - **⇧⌘E** Session Summary…, and **⇧⌘C** to copy it as Markdown
+            - **⇧⌘T** Timeline…, then **←** **→** for steps, **⇧←** **⇧→** for turns, **⌘0** for the latest turn
             - **⌘,** Settings
             - **⌘?** Mimamori Help
             """),

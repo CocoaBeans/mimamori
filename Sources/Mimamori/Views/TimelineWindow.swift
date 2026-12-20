@@ -1,0 +1,353 @@
+import AppKit
+import SwiftUI
+import MimamoriCore
+
+/// The Timeline window: one worktree's agent steps along time, with a playhead to drag back to
+/// any moment and the step running then.
+struct TimelineWindow: View {
+    static let id = "timeline"
+
+    @Environment(AppModel.self) private var model
+    let worktree: String?
+
+    var body: some View {
+        if let worktree, let session = model.sessions[worktree] {
+            WorktreeTimelineView(session: session)
+                .navigationTitle("Timeline — \(session.displayName)")
+        } else {
+            ContentUnavailableView("Worktree Not Watched", systemImage: "eye.slash",
+                                   description: Text("Mimamori no longer watches this worktree, so it has no timeline to show."))
+                .frame(minWidth: 620, minHeight: 420)
+                .navigationTitle("Timeline")
+        }
+    }
+}
+
+extension OpenWindowAction {
+    /// Opens the Timeline for `worktree`, or brings its window to the front.
+    func timeline(for worktree: String) {
+        self(id: TimelineWindow.id, value: worktree)
+    }
+}
+
+/// What the tracks look like at a size: rows, the label column and the ruler.
+enum TimelineMetrics {
+    static let labelWidth: CGFloat = 150
+    static let rulerHeight: CGFloat = 22
+    static let laneHeight: CGFloat = 22
+    static let subagentHeight: CGFloat = 12
+    static let laneGap: CGFloat = 10
+    static let overviewHeight: CGFloat = 30
+    /// The most zoomed in: 200 points a second.
+    static let maxPointsPerSecond = 200.0
+}
+
+struct WorktreeTimelineView: View {
+    @Environment(AppModel.self) private var model
+    let session: WorktreeSession
+
+    @State private var lines: [StepLogLine] = []
+    @State private var loaded = false
+    @State private var history = TimelineHistory(lines: [])
+    @State private var liveCalls: [TimelineLiveCall] = []
+    @State private var now = Date()
+    @State private var pointsPerSecond = 2.0
+    /// The moment at the tracks' left edge.
+    @State private var visibleStart = Date()
+    @State private var playhead = Date()
+    @State private var live = true
+    @State private var unfolded: Set<Date> = []
+    @State private var tracksWidth: CGFloat = 800
+
+    private var worktree: String { session.id }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if loaded && history.isEmpty {
+                ContentUnavailableView("No Agent Steps Yet", systemImage: "point.topleft.down.to.point.bottomright.curvepath",
+                                       description: Text("Steps appear here as agents with hooks work in this worktree. Mimamori keeps them as long as the activity feed."))
+            } else {
+                TimelineOverview(history: history, scale: overviewScale, now: now, visible: visibleRange, playhead: playhead,
+                                 onPan: { date in pan(toCenter: date) })
+                    .frame(height: TimelineMetrics.overviewHeight)
+                    .padding(.horizontal, 12)
+                    .padding(.top, 8)
+                Divider().padding(.top, 8)
+                // Many sessions make many lanes: past the space there is, they scroll up and down.
+                GeometryReader { proxy in
+                    let overflows = tracksHeight > proxy.size.height
+                    ScrollView(.vertical) {
+                        TimelineTracks(history: history, scale: scale, now: now, leftX: leftX, playhead: playhead,
+                                       scrollsVertically: overflows,
+                                       onScrub: { date in scrub(to: date) },
+                                       onUnfold: { start in unfolded.insert(start) },
+                                       onPan: { delta in panBy(delta) },
+                                       onZoom: { factor, x in zoom(by: factor, around: x) },
+                                       onStep: { forward in stepPlayhead(forward: forward) },
+                                       onTurn: { forward in turnPlayhead(forward: forward) })
+                            .frame(height: max(tracksHeight, proxy.size.height))
+                    }
+                    .scrollDisabled(!overflows)
+                    .onAppear { tracksWidth = proxy.size.width - TimelineMetrics.labelWidth }
+                    .onChange(of: proxy.size.width) { _, width in tracksWidth = width - TimelineMetrics.labelWidth }
+                }
+                .frame(minHeight: min(tracksHeight, 160), idealHeight: tracksHeight)
+                Divider()
+                TimelineLegendRow(counts: history.counts(in: visibleRange, now: now))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                Divider()
+                TimelineStepPane(history: history, playhead: playhead, now: now, onSelect: { step in
+                    live = false
+                    playhead = step.startedAt
+                    keepInView(step.startedAt)
+                })
+                .frame(minHeight: 180)
+            }
+        }
+        .frame(minWidth: 760, minHeight: 520)
+        .toolbar { toolbar }
+        .task { await load() }
+        .task { await tick() }
+        .onChange(of: model.timelineLines[worktree]?.count) { _, _ in
+            lines = merged(lines, model.timelineLines[worktree] ?? [])
+            rebuild()
+        }
+        .onChange(of: model.timelineFocus[worktree]) { _, focus in
+            if let focus { show(focus) }
+        }
+        .onDisappear { model.timelineClosed(worktree) }
+    }
+
+    // MARK: Scale
+
+    private var tracksHeight: CGFloat {
+        var height = TimelineMetrics.rulerHeight + 8
+        for lane in history.lanes {
+            height += TimelineMetrics.laneHeight + CGFloat(lane.subagents.count) * TimelineMetrics.subagentHeight + TimelineMetrics.laneGap
+        }
+        return max(height, 120)
+    }
+
+    private var historyStart: Date { history.start ?? now.addingTimeInterval(-60) }
+
+    private var scale: TimelineScale {
+        TimelineScale(start: historyStart, end: now, busy: history.busy(now: now), pointsPerSecond: pointsPerSecond, unfolded: unfolded)
+    }
+
+    /// The whole history squeezed into the overview's width, with long quiets folded.
+    private var overviewScale: TimelineScale {
+        let folded = TimelineScale(start: historyStart, end: now, busy: history.busy(now: now), pointsPerSecond: 1)
+        let foldWidth = Double(folded.folds.count) * TimelineScale.foldWidth
+        let seconds = max(1, (folded.totalWidth - foldWidth))
+        let width = max(100, Double(tracksWidth + TimelineMetrics.labelWidth - 24) - foldWidth)
+        return TimelineScale(start: historyStart, end: now, busy: history.busy(now: now), pointsPerSecond: width / seconds)
+    }
+
+    private var leftX: Double { scale.x(for: visibleStart) }
+
+    private var visibleRange: ClosedRange<Date> {
+        let scale = scale
+        let end = scale.date(at: leftX + Double(tracksWidth))
+        return visibleStart...max(end, visibleStart)
+    }
+
+    // MARK: Loading and time
+
+    private func load() async {
+        model.timelineOpened(worktree)
+        let disk = await model.loadTimelineLines(for: worktree)
+        lines = merged(disk, model.timelineLines[worktree] ?? [])
+        liveCalls = model.agentHub.liveCalls(in: worktree)
+        now = Date()
+        rebuild()
+        loaded = true
+        if let focus = model.timelineFocus[worktree] {
+            show(focus)
+        } else {
+            fitLatestTurn()
+        }
+        #if DEBUG
+        if let flag = model.debugFlags.first(where: { $0.hasPrefix("timeline-at:") }),
+           let date = Self.today(at: String(flag.dropFirst("timeline-at:".count))) {
+            live = false
+            playhead = date
+            keepInView(date)
+        }
+        #endif
+    }
+
+    /// Steps and turns in order, each once.
+    private func merged(_ first: [StepLogLine], _ second: [StepLogLine]) -> [StepLogLine] {
+        var seen = Set<StepLogLine>()
+        return (first + second).filter { seen.insert($0).inserted }
+    }
+
+    private func rebuild() {
+        history = TimelineHistory(lines: lines, live: liveCalls)
+    }
+
+    /// Once a second: the clock, the calls still open, and the playhead while it follows now.
+    private func tick() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(1))
+            now = Date()
+            let calls = model.agentHub.liveCalls(in: worktree)
+            if calls != liveCalls {
+                liveCalls = calls
+                rebuild()
+            }
+            if live {
+                playhead = now
+                followNow()
+            }
+        }
+    }
+
+    // MARK: Moving around
+
+    private func scrub(to date: Date) {
+        live = false
+        playhead = min(history.snap(date, within: 4 / pointsPerSecond), now)
+    }
+
+    private func stepPlayhead(forward: Bool) {
+        let step = forward ? history.step(after: playhead) : history.step(before: playhead)
+        guard let step else {
+            if forward { goLive() }
+            return
+        }
+        live = false
+        playhead = step.startedAt
+        keepInView(step.startedAt)
+    }
+
+    private func turnPlayhead(forward: Bool) {
+        let turn = forward ? history.turn(after: playhead) : history.turn(before: playhead)
+        guard let turn else { return }
+        live = false
+        playhead = turn.startedAt
+        fit(turn.startedAt, turn.end(now: now))
+    }
+
+    private func goLive() {
+        live = true
+        playhead = now
+        followNow()
+    }
+
+    /// Keeps now in view while following it.
+    private func followNow() {
+        let scale = scale
+        let x = scale.x(for: now)
+        if x > leftX + Double(tracksWidth) - 20 || x < leftX {
+            visibleStart = scale.date(at: max(0, x - Double(tracksWidth) * 0.8))
+        }
+    }
+
+    private func keepInView(_ date: Date) {
+        let scale = scale
+        let x = scale.x(for: date)
+        if x < leftX + 20 || x > leftX + Double(tracksWidth) - 20 {
+            visibleStart = scale.date(at: max(0, x - Double(tracksWidth) / 2))
+        }
+    }
+
+    private func panBy(_ delta: Double) {
+        let scale = scale
+        let maxLeft = max(0, scale.totalWidth - Double(tracksWidth) + 40)
+        let x = min(max(0, leftX + delta), maxLeft)
+        visibleStart = scale.date(at: x)
+    }
+
+    private func pan(toCenter date: Date) {
+        let scale = scale
+        visibleStart = scale.date(at: max(0, scale.x(for: date) - Double(tracksWidth) / 2))
+    }
+
+    /// Zooms by `factor` keeping the moment under `x` (points from the tracks' left edge) in place.
+    private func zoom(by factor: Double, around x: Double) {
+        let anchor = scale.date(at: leftX + x)
+        // Out no further than a little past the whole history.
+        let fitAll = Double(tracksWidth) / max(1, now.timeIntervalSince(historyStart))
+        let least = min(fitAll, 0.5) * 0.8
+        pointsPerSecond = min(TimelineMetrics.maxPointsPerSecond, max(least, pointsPerSecond * factor))
+        let scale = scale
+        visibleStart = scale.date(at: max(0, scale.x(for: anchor) - x))
+    }
+
+    private func fit(_ from: Date, _ to: Date) {
+        let seconds = max(10, to.timeIntervalSince(from))
+        pointsPerSecond = min(TimelineMetrics.maxPointsPerSecond, Double(tracksWidth) / (seconds * 1.08))
+        let scale = scale
+        visibleStart = scale.date(at: max(0, scale.x(for: from) - Double(tracksWidth) * 0.04))
+    }
+
+    private func fitLatestTurn() {
+        if let turn = history.latestTurn {
+            fit(turn.startedAt, turn.end(now: now))
+        } else {
+            fit(max(historyStart, now.addingTimeInterval(-600)), now)
+        }
+        goLive()
+    }
+
+    /// Shows the turn at `date`, as opening from an agent's card asks: following now if it runs.
+    private func show(_ date: Date) {
+        model.timelineFocus[worktree] = nil
+        guard let turn = history.turns.last(where: { $0.startedAt <= date.addingTimeInterval(1) }) ?? history.latestTurn else {
+            fitLatestTurn()
+            return
+        }
+        fit(turn.startedAt, turn.end(now: now))
+        if turn.endedAt == nil {
+            goLive()
+        } else {
+            live = false
+            playhead = turn.end(now: now)
+        }
+    }
+
+    private func zoomIn() { zoom(by: 1.6, around: Double(tracksWidth) / 2) }
+    private func zoomOut() { zoom(by: 1 / 1.6, around: Double(tracksWidth) / 2) }
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .navigation) {
+            Button { stepPlayhead(forward: false) } label: { Label("Previous Step", systemImage: "chevron.left") }
+                .help("Previous step (←); previous turn with ⇧←")
+                .accessibilityLabel("Previous step")
+            Button { stepPlayhead(forward: true) } label: { Label("Next Step", systemImage: "chevron.right") }
+                .help("Next step (→); next turn with ⇧→")
+                .accessibilityLabel("Next step")
+        }
+        ToolbarItemGroup {
+            Button { zoomOut() } label: { Label("Zoom Out", systemImage: "minus.magnifyingglass") }
+                .keyboardShortcut("-", modifiers: .command)
+                .help("Zoom out (⌘−)")
+                .accessibilityLabel("Zoom out")
+            Button { zoomIn() } label: { Label("Zoom In", systemImage: "plus.magnifyingglass") }
+                .keyboardShortcut("=", modifiers: .command)
+                .help("Zoom in (⌘+)")
+                .accessibilityLabel("Zoom in")
+            Button { fitLatestTurn() } label: { Label("Fit Latest Turn", systemImage: "arrow.left.and.right.square") }
+                .keyboardShortcut("0", modifiers: .command)
+                .help("Show the latest turn, following now (⌘0)")
+                .accessibilityLabel("Fit latest turn")
+            Toggle(isOn: Binding(get: { live }, set: { $0 ? goLive() : (live = false) })) {
+                Label("Live", systemImage: live ? "dot.radiowaves.left.and.right" : "pause.circle")
+            }
+            .keyboardShortcut(.end, modifiers: [])
+            .help(live ? "Following now: moving the playhead stops it" : "Follow now again (End)")
+            .accessibilityLabel(live ? "Following now" : "Follow now")
+        }
+    }
+
+    #if DEBUG
+    /// Today at "HH:MM:SS", for the timeline-at debug flag.
+    static func today(at text: String) -> Date? {
+        let parts = text.split(separator: ":").compactMap { Int($0) }
+        guard parts.count >= 2 else { return nil }
+        return Calendar.current.date(bySettingHour: parts[0], minute: parts[1], second: parts.count > 2 ? parts[2] : 0, of: Date())
+    }
+    #endif
+}

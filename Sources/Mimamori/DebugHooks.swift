@@ -28,6 +28,8 @@ import WidgetKit
 ///                                               file; add :confirm to go ahead 2 s later); discard-undo presses Undo once
 ///     MIMAMORI_DEBUG_FLAGS=sleep                ask to put the selected worktree's agents to sleep (sleep:confirm: go
 ///                                               ahead 2 s later); wake wakes them once they sleep
+///     MIMAMORI_DEBUG_FLAGS=timeline             open the selected worktree's Timeline (timeline:<path>: that worktree's;
+///                                               timeline-at:14:05:00 puts its playhead at that time today)
 ///     MIMAMORI_DEBUG_FLAGS=about                open the About window
 ///     MIMAMORI_DEBUG_FLAGS=companion            turn the iPhone companion on, whatever Settings says
 ///     MIMAMORI_DEBUG_FLAGS=companion:pair       and show a pairing code, its link in <dump>.companion-pairing.txt

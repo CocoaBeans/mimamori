@@ -1115,6 +1115,17 @@ final class AgentHub {
 
     // MARK: Queries
 
+    /// The calls still open in `worktree`, for the Timeline window; the step log has them once
+    /// they end.
+    func liveCalls(in worktree: String) -> [TimelineLiveCall] {
+        (machines[worktree] ?? [:]).values.compactMap(\.status).flatMap { status in
+            status.recentToolCalls.filter { $0.finishedAt == nil }.map { call in
+                TimelineLiveCall(sessionID: status.sessionID, agent: status.agent.id, call: call,
+                                 waiting: call.id == status.pendingPermission?.callID)
+            }
+        }
+    }
+
     func presence(for worktree: String) -> AgentPresence? {
         let running = processes[worktree] ?? []
         let here = agents[worktree]

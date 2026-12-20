@@ -59,13 +59,14 @@ private struct ClockedDashboardRow: View {
     let canGoToAgent: Bool
     let onGoToAgent: () -> Void
     let onSummary: () -> Void
+    let onTimeline: () -> Void
     let onOpenFile: (String) -> Void
     let onDismissCollision: () -> Void
 
     var body: some View {
         AgentDashboardRow(row: row, now: model.agentNow, detailed: detailed, canGoToAgent: canGoToAgent,
-                          onGoToAgent: onGoToAgent, onSummary: onSummary, onOpenFile: onOpenFile,
-                          onDismissCollision: onDismissCollision)
+                          onGoToAgent: onGoToAgent, onSummary: onSummary, onTimeline: onTimeline,
+                          onOpenFile: onOpenFile, onDismissCollision: onDismissCollision)
     }
 }
 
@@ -163,6 +164,7 @@ private struct AgentsWindowContent: View {
                 canGoToAgent: AgentApps.canGo(to: row.presence),
                 onGoToAgent: { goToAgent(row) },
                 onSummary: { summary(row) },
+                onTimeline: { timeline(row) },
                 onOpenFile: { path in show(row, path: path) },
                 onDismissCollision: { model.agentHub.dismissCollision(in: row.id) })
         }
@@ -172,6 +174,7 @@ private struct AgentsWindowContent: View {
             Button("Show in Mimamori") { show(row) }
             Button("Go to Agent") { goToAgent(row) }
             Button("Session Summary…") { summary(row) }
+            Button("Timeline…") { timeline(row) }
             Divider()
             Button("Reveal in Finder") {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: row.session.id)])
@@ -223,6 +226,14 @@ private struct AgentsWindowContent: View {
         openWindow.summary(for: row.session.id)
     }
 
+    /// Opens the worktree's Timeline on this agent's latest turn.
+    private func timeline(_ row: AgentRow) {
+        if let start = row.presence.turnStartedAt {
+            model.timelineFocus[row.session.id] = start
+        }
+        openWindow.timeline(for: row.session.id)
+    }
+
     private func goToAgent(_ row: AgentRow) {
         AgentApps.bringForward(row.presence)
     }
@@ -235,6 +246,7 @@ struct AgentDashboardRow: View {
     var canGoToAgent = false
     var onGoToAgent: () -> Void = {}
     var onSummary: () -> Void = {}
+    var onTimeline: () -> Void = {}
     var onOpenFile: (String) -> Void = { _ in }
     var onDismissCollision: () -> Void = {}
 
@@ -342,7 +354,11 @@ struct AgentDashboardRow: View {
                     .truncationMode(.tail)
                 if let timeline {
                     HStack(spacing: 8) {
-                        TurnTimelineStrip(timeline: timeline)
+                        Button(action: onTimeline) { TurnTimelineStrip(timeline: timeline) }
+                            .buttonStyle(.plain)
+                            .help("This turn's tool calls over time. Click to open them in the Timeline window")
+                            .accessibilityLabel("Turn timeline")
+                            .accessibilityHint("Opens the Timeline window on this turn")
                         if let quiet = quiet(in: timeline) {
                             Label(quiet, systemImage: "hourglass")
                                 .font(.caption.monospacedDigit())
@@ -395,6 +411,9 @@ struct AgentDashboardRow: View {
                     .help("Go to agent: bring the app it runs in to the front")
                     .accessibilityLabel("Go to agent")
             }
+            Button(action: onTimeline) { Image(systemName: "chart.bar.xaxis") }
+                .help("Timeline: scrub through this worktree's agent steps")
+                .accessibilityLabel("Timeline")
             Button(action: onSummary) { Image(systemName: "doc.text") }
                 .help("Session summary: write up this session as Markdown")
                 .accessibilityLabel("Session summary")
