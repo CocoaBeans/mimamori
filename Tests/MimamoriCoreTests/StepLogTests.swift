@@ -81,6 +81,49 @@ struct TimelineStepNoteTests {
         #expect(steps(notes).map(\.agentID) == ["a1"])
     }
 
+    @Test func aCallDeclinedInTheAgentsPromptIsADeniedStepAndEndsTheTurn() throws {
+        var machine = AgentStatusMachine()
+        _ = machine.apply(event(.userPromptSubmit, message: "Clean up", at: 0))
+        _ = machine.apply(event(.preToolUse, tool: "Bash", id: "b1", at: 1))
+        _ = machine.apply(event(.permissionRequest, tool: "Bash", at: 2))
+        let declined = machine.noteDeclined(at: at(5))
+        let notes = try #require(declined)
+        #expect(steps(notes).map { "\($0.callID) \($0.outcome)" } == ["b1 denied"])
+        let turn = try #require(notes.first { $0.kind == .turnClosed }?.turn)
+        #expect(turn.startedAt == at(0) && turn.endedAt == at(5) && turn.prompt == "Clean up")
+    }
+
+    @Test func anotherSessionTakingOverEndsTheLastOnesTurn() throws {
+        var machine = AgentStatusMachine()
+        _ = machine.apply(event(.userPromptSubmit, message: "First", at: 0))
+        var other = event(.userPromptSubmit, message: "Second", at: 9)
+        other.sessionID = "s2"
+        let notes = machine.apply(other)
+        let closed = try #require(notes.first { $0.kind == .turnClosed }?.turn)
+        #expect(closed.sessionID == "s1" && closed.startedAt == at(0) && closed.endedAt == at(9) && closed.prompt == "First")
+        let opened = try #require(notes.first { $0.kind == .turnStarted }?.turn)
+        #expect(opened.sessionID == "s2" && opened.endedAt == nil)
+    }
+
+    @Test func aSessionThatWentEndsItsCallsAndTurnWhenLastHeard() throws {
+        var machine = AgentStatusMachine()
+        _ = machine.apply(event(.userPromptSubmit, message: "go", at: 0))
+        _ = machine.apply(event(.preToolUse, tool: "Read", id: "r1", at: 4))
+        let notes = machine.close(at: at(4))
+        #expect(steps(notes).map { "\($0.callID) \($0.outcome) \($0.finishedAt == at(4))" } == ["r1 interrupted true"])
+        let turn = try #require(notes.first { $0.kind == .turnClosed }?.turn)
+        #expect(turn.startedAt == at(0) && turn.endedAt == at(4))
+        // Told once.
+        #expect(machine.close(at: at(8)).isEmpty)
+    }
+
+    @Test func aStatusFromARecordHasNothingToEnd() {
+        var machine = AgentStatusMachine()
+        _ = machine.adopt(ClaudeSessionRecord(pid: 7, sessionID: "s1", status: "busy", statusUpdatedAt: at(0)))
+        #expect(machine.status?.fromSessionRecord == true)
+        #expect(machine.close(at: at(4)).isEmpty)
+    }
+
     @Test func turnsCarryTheirStartEndAndPrompt() throws {
         var machine = AgentStatusMachine()
         let started = machine.apply(event(.userPromptSubmit, message: "\n  Add a login form  \nwith a box", at: 0))

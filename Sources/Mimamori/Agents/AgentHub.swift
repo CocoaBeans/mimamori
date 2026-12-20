@@ -708,8 +708,10 @@ final class AgentHub {
                 }.value
                 if running.contains(awaiting.command) { return self.noteApproved(in: pending.worktree, session: pending.session) }
             }
-            guard var machine = self.machines[pending.worktree]?[pending.session], machine.noteDeclined() else { return }
+            guard var machine = self.machines[pending.worktree]?[pending.session], let notes = machine.noteDeclined(),
+                  let agent = machine.status?.agent else { return }
             self.machines[pending.worktree]?[pending.session] = machine
+            if !notes.isEmpty { self.onNotes(pending.worktree, agent, notes) }
             self.schedulePublish(urgent: true)
         }
     }
@@ -754,6 +756,11 @@ final class AgentHub {
 
     private func remove(session key: String, from worktree: String) {
         steppedBack.remove(key)
+        // The timeline hears of the calls and turn it leaves open, ended when it was last heard from.
+        if var machine = machines[worktree]?[key], let status = machine.status {
+            let notes = machine.close(at: status.lastEventAt)
+            if !notes.isEmpty { onNotes(worktree, status.agent, notes) }
+        }
         machines[worktree]?.removeValue(forKey: key)
         if machines[worktree]?.isEmpty == true { machines.removeValue(forKey: worktree) }
     }

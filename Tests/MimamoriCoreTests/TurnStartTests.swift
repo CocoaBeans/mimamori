@@ -357,7 +357,7 @@ struct TurnStartTests {
         _ = machine.apply(event(.preToolUse, tool: "Bash", at: 100))
         _ = machine.apply(event(.permissionRequest, tool: "Bash", at: 101))
         let declined = machine.noteDeclined(at: date(110))
-        #expect(declined)
+        #expect(declined != nil)
         #expect(machine.status?.lastTurnEndedAt == date(110))
         #expect(machine.status?.turnStartUnheard == false)
     }

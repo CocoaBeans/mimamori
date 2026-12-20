@@ -232,6 +232,9 @@ public struct AgentNote: Sendable, Hashable {
         case sessionStarted, sessionEnded, turnStarted, turnFinished, needsPermission, waiting, toolCall, notification
         /// A tool call ended, however it ended; `step` says how. For the timeline, not the feed.
         case toolFinished
+        /// A turn ended unseen: declined in the agent's prompt, taken over by another session, or
+        /// left as its session went. `turn` says when. For the timeline, not the feed.
+        case turnClosed
         /// A second agent started working in the same worktree.
         case sharedWorktree
         /// Two agents edited the same file.
@@ -244,7 +247,7 @@ public struct AgentNote: Sendable, Hashable {
     public var isMutatingTool: Bool
     /// For `toolFinished`: the call as the timeline keeps it.
     public var step: StepRecord?
-    /// For `turnStarted` and `turnFinished`: the turn as the timeline keeps it.
+    /// For `turnStarted`, `turnFinished` and `turnClosed`: the turn as the timeline keeps it.
     public var turn: TurnRecord?
 
     public init(kind: Kind, title: String, detail: String? = nil, filePath: String? = nil, isMutatingTool: Bool = false,
@@ -280,9 +283,14 @@ public struct AgentStatusMachine: Sendable {
         var codeCalls = self.codeCalls
         let otherSession = event.sessionID.flatMap { session in current.sessionID.map { $0 != session } } ?? false
         let heardBefore = status != nil && !otherSession && current.agent == event.agent
-        if status != nil, otherSession || current.agent != event.agent {
+        var closedTurn: AgentNote? = nil
+        if let before = status, otherSession || current.agent != event.agent {
             // Another session took the worktree over, perhaps another agent: the last one's turn,
             // task and open steps are not this one's. Its calls stay, so its changes stay credited.
+            if let started = before.turnStartedAt, !before.fromSessionRecord {
+                closedTurn = Self.closedTurnNote(session: before.sessionID, agent: before.agent, startedAt: started,
+                                                 endedAt: now, prompt: before.task)
+            }
             for index in current.recentToolCalls.indices where current.recentToolCalls[index].finishedAt == nil {
                 current.recentToolCalls[index].finishedAt = now
             }
@@ -312,7 +320,7 @@ public struct AgentStatusMachine: Sendable {
         current.lastEventAt = now
         current.fromSessionRecord = false
         if let session = event.sessionID { current.sessionID = session }
-        var notes: [AgentNote] = []
+        var notes: [AgentNote] = closedTurn.map { [$0] } ?? []
         let agentName = event.agent.displayName
 
         func set(_ activity: AgentActivity) {
@@ -670,15 +678,14 @@ public struct AgentStatusMachine: Sendable {
         current.forgetOldSubagents(now: now)
         self.codeCalls = codeCalls
         for call in current.recentToolCalls {
-            guard let finished = call.finishedAt, openBefore.contains(call.id) || !knownBefore.contains(call.id) else { continue }
+            guard call.finishedAt != nil, openBefore.contains(call.id) || !knownBefore.contains(call.id) else { continue }
             // A call the last session left open, ended as another took the worktree over, stays its.
             let leftBehind = (otherSession || agentBefore != current.agent) && openBefore.contains(call.id)
-            let step = StepRecord(sessionID: leftBehind ? sessionBefore : current.sessionID,
-                                  agent: (leftBehind ? agentBefore : nil)?.id ?? current.agent.id, agentID: call.agentID, callID: call.id,
-                                  tool: call.toolName, summary: call.summary, path: call.filePath, startedAt: call.startedAt,
-                                  finishedAt: finished, outcome: Self.outcome(of: call, endedBy: event))
-            notes.append(AgentNote(kind: .toolFinished, title: "\(agentName): \(call.toolName) ended", detail: call.summary,
-                                   filePath: call.filePath, isMutatingTool: event.isMutatingTool, step: step))
+            let owner = (leftBehind ? agentBefore : nil) ?? current.agent
+            if let note = Self.stepNote(for: call, session: leftBehind ? sessionBefore : current.sessionID, agent: owner,
+                                        outcome: Self.outcome(of: call, endedBy: event), isMutatingTool: event.isMutatingTool) {
+                notes.append(note)
+            }
         }
         for index in notes.indices {
             switch notes[index].kind {
@@ -716,6 +723,55 @@ public struct AgentStatusMachine: Sendable {
         }
     }
 
+    /// The timeline's step for `call`, which has ended, as `outcome` says.
+    static func stepNote(for call: AgentToolCall, session: String?, agent: AgentKind, outcome: StepOutcome,
+                         isMutatingTool: Bool = false) -> AgentNote? {
+        guard let finished = call.finishedAt else { return nil }
+        let step = StepRecord(sessionID: session, agent: agent.id, agentID: call.agentID, callID: call.id, tool: call.toolName,
+                              summary: call.summary, path: call.filePath, startedAt: call.startedAt, finishedAt: finished,
+                              outcome: outcome)
+        return AgentNote(kind: .toolFinished, title: "\(agent.displayName): \(call.toolName) ended", detail: call.summary,
+                         filePath: call.filePath, isMutatingTool: isMutatingTool, step: step)
+    }
+
+    /// Steps for the calls of `status` that were open in `openBefore` and have ended since.
+    static func stepNotes(closedIn status: AgentStatus, openBefore: Set<String>,
+                          outcome: (AgentToolCall) -> StepOutcome) -> [AgentNote] {
+        status.recentToolCalls
+            .filter { $0.finishedAt != nil && openBefore.contains($0.id) }
+            .compactMap { stepNote(for: $0, session: status.sessionID, agent: status.agent, outcome: outcome($0)) }
+    }
+
+    /// The timeline's record of a turn that ended unseen.
+    static func closedTurnNote(session: String?, agent: AgentKind, startedAt: Date, endedAt: Date, prompt: String?) -> AgentNote {
+        let turn = TurnRecord(sessionID: session, agent: agent.id, startedAt: startedAt, endedAt: max(endedAt, startedAt),
+                              prompt: prompt)
+        return AgentNote(kind: .turnClosed, title: "\(agent.displayName)'s turn ended", turn: turn)
+    }
+
+    private static func openCalls(of status: AgentStatus) -> Set<String> {
+        Set(status.recentToolCalls.filter { $0.finishedAt == nil }.map(\.id))
+    }
+
+    /// The session went without a word: its calls still open end, and its turn, at `date`, its
+    /// last event. For the timeline, as the session is forgotten. A status taken from a record
+    /// had no steps or turn start told, so it has none to end.
+    public mutating func close(at date: Date) -> [AgentNote] {
+        guard var current = status, !current.fromSessionRecord else { return [] }
+        let openBefore = Self.openCalls(of: current)
+        for index in current.recentToolCalls.indices where current.recentToolCalls[index].finishedAt == nil {
+            current.recentToolCalls[index].finishedAt = max(date, current.recentToolCalls[index].startedAt)
+        }
+        var notes = Self.stepNotes(closedIn: current, openBefore: openBefore) { $0.failed ? .failed : .interrupted }
+        if let started = current.turnStartedAt {
+            notes.append(Self.closedTurnNote(session: current.sessionID, agent: current.agent, startedAt: started,
+                                             endedAt: date, prompt: current.task))
+            current.turnStartedAt = nil
+        }
+        status = current
+        return notes
+    }
+
     /// Takes a subagent silent for `Subagent.quietLimit` to have finished, its stop unheard, and
     /// ends a turn waiting only on such subagents. Returns the note for a turn it ended; called
     /// now and then, since no event comes to say so.
@@ -730,10 +786,13 @@ public struct AgentStatusMachine: Sendable {
             let running = current.runningSubagents.count
             if running == 0 {
                 let started = current.turnStartedAt ?? now
+                let openBefore = Self.openCalls(of: current)
                 var note = current.endTurn(at: now, failure: current.deferredStopFailure)
                 note.turn = TurnRecord(sessionID: current.sessionID, agent: current.agent.id, startedAt: started,
                                        endedAt: now, prompt: current.task)
                 notes.append(note)
+                // The calls the turn's end closed, which no event will tell of.
+                notes += Self.stepNotes(closedIn: current, openBefore: openBefore) { $0.failed ? .failed : .interrupted }
             } else if case .working = current.activity {
                 current.activity = .working(tool: nil, detail: Subagent.waitingDetail(running))
             }
@@ -766,9 +825,12 @@ public struct AgentStatusMachine: Sendable {
 
     /// You said no in the agent's own prompt: the call did not run, and the agent stopped to
     /// wait for what to do instead, sending no hook to say so (Claude Code ends the permission
-    /// hook, and that is all). Returns false when nothing was waiting.
-    public mutating func noteDeclined(at date: Date = Date()) -> Bool {
-        guard var current = status, case .needsPermission = current.activity else { return false }
+    /// hook, and that is all). Returns the timeline's notes of the declined call and the turn it
+    /// ended, or nil when nothing was waiting.
+    public mutating func noteDeclined(at date: Date = Date()) -> [AgentNote]? {
+        guard var current = status, case .needsPermission = current.activity else { return nil }
+        let openBefore = Self.openCalls(of: current)
+        let started = current.turnStartedAt
         if let id = current.pendingPermission?.callID,
            let index = current.recentToolCalls.firstIndex(where: { $0.id == id && $0.finishedAt == nil }) {
             current.recentToolCalls[index].finishedAt = date
@@ -781,7 +843,12 @@ public struct AgentStatusMachine: Sendable {
         current.turnStartUnheard = false
         current.lastTurnEndedAt = date
         status = current
-        return true
+        var notes = Self.stepNotes(closedIn: current, openBefore: openBefore) { _ in .denied }
+        if let started {
+            notes.append(Self.closedTurnNote(session: current.sessionID, agent: current.agent, startedAt: started,
+                                             endedAt: date, prompt: current.task))
+        }
+        return notes
     }
 
     /// "Claude needs your permission to use Bash" → "Bash".

@@ -131,6 +131,15 @@ struct SubagentTests {
         #expect(machine.status?.activity == .ready)
     }
 
+    @Test func aTurnEndedForQuietSubagentsTellsTheTimelineOfTheCallsItClosed() {
+        var machine = started()
+        _ = machine.apply(event(.stop, tasks: [subagentTask("a1", "One")], at: 5))
+        _ = machine.apply(event(.preToolUse, tool: "Grep", id: "g1", agent: "a1", type: "Explore", at: 6))
+        let notes = machine.expireSubagents(now: at(6 + Subagent.quietLimit + 1))
+        #expect(notes.map(\.kind) == [.turnFinished, .toolFinished])
+        #expect(notes.compactMap(\.step).map { "\($0.callID) \($0.outcome) \($0.agentID ?? "")" } == ["g1 interrupted a1"])
+    }
+
     @Test func backgroundCommandsAreCountedButDontHoldTheTurn() {
         var machine = started()
         _ = machine.apply(event(.stop, tasks: [.init(id: "x1", type: "shell", status: "running", description: "Watch CI")], at: 5))

@@ -1154,7 +1154,7 @@ struct PermissionRequestTests {
     @Test func decliningInTheAgentsPromptEndsTheTurn() throws {
         var machine = waitingMachine()
         let declined = machine.noteDeclined(at: Date(timeIntervalSince1970: 1012))
-        #expect(declined)
+        #expect(declined != nil)
         let status = try #require(machine.status)
         #expect(status.activity == .ready)
         #expect(status.pendingPermission == nil)
@@ -1163,7 +1163,7 @@ struct PermissionRequestTests {
         let call = try #require(status.recentToolCalls.first { $0.id == "t1" })
         #expect(call.failed && call.finishedAt == Date(timeIntervalSince1970: 1012))
         let again = machine.noteDeclined()
-        #expect(!again)
+        #expect(again == nil)
     }
 
     @Test func aFailedCommandSettlesThePermission() throws {

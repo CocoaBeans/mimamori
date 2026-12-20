@@ -1106,7 +1106,7 @@ final class AppModel {
                 }
             case .needsPermission: kind = .agentAttention; severity = .warning
             case .waiting: kind = .agentAttention
-            case .toolFinished: continue
+            case .toolFinished, .turnClosed: continue
             }
             var relativePath: String? = nil
             if let file = note.filePath, file.hasPrefix(worktree + "/") {
