@@ -97,6 +97,10 @@ final class WorktreeSession: Identifiable {
     /// The snapshot due after an agent's edits.
     private var editSchedule = EditSnapshotSchedule()
     private var editSnapshotTask: Task<Void, Never>?
+    /// The file watcher's snapshot under way, which an edit's snapshot waits for.
+    private var timerSnapshot: Task<Void, Never>?
+    /// An edit's snapshot under way, which the file watcher's leaves to it.
+    private var takingEditSnapshot = false
     /// Files Mimamori itself just wrote, by when: the file event that follows already has an entry.
     @ObservationIgnored private var ownWrites: [String: Date] = [:]
     /// A file put back by Undo, to select once it is listed again, as it was before its discard.
@@ -592,12 +596,17 @@ final class WorktreeSession: Identifiable {
         if let latest = snapshots.first, latest.treeOID == tree { return }
         if let lastSnapshotAt, Date().timeIntervalSince(lastSnapshotAt) < settings.snapshotMinimumIntervalSeconds { return }
         // An agent's edit has its own snapshot coming, which will hold this change.
-        if editSchedule.isPending { return }
-        do {
-            if let record = try await inspector.takeSnapshot() { await keep(record) }
-        } catch {
-            lastError = "Snapshot failed: \(error.localizedDescription)"
+        if editSchedule.isPending || takingEditSnapshot { return }
+        let task = Task {
+            do {
+                if let record = try await inspector.takeSnapshot() { await keep(record) }
+            } catch {
+                lastError = "Snapshot failed: \(error.localizedDescription)"
+            }
         }
+        timerSnapshot = task
+        await task.value
+        if timerSnapshot == task { timerSnapshot = nil }
     }
 
     private func keep(_ record: SnapshotRecord) async {
@@ -623,7 +632,11 @@ final class WorktreeSession: Identifiable {
     }
 
     private func takeEditSnapshot() async {
+        // A file watcher snapshot under way may hold this edit: once it's kept, it can be tagged.
+        await timerSnapshot?.value
         guard let burst = editSchedule.take(), settings.snapshotsEnabled, !stopped, let inspector else { return }
+        takingEditSnapshot = true
+        defer { takingEditSnapshot = false }
         do {
             if let record = try await inspector.takeSnapshot(stepID: burst.stepID) {
                 await keep(record)
