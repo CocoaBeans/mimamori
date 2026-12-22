@@ -36,19 +36,22 @@ public enum AgentToolCategory: String, Sendable, Hashable, CaseIterable {
     public init(toolName: String) {
         switch toolName {
         case "Edit", "Write", "MultiEdit", "NotebookEdit", "Delete",
-             "write_file", "patch", "apply_patch", "edit_file", "delete_file", "replace":
+             "write_file", "patch", "apply_patch", "edit_file", "delete_file", "replace",
+             "edit", "write", "ast_edit", "notebook_edit":
             self = .edit
-        case "Bash", "BashOutput", "KillShell", "Shell", "terminal", "execute_code", "process", "run_shell_command":
+        case "Bash", "BashOutput", "KillShell", "Shell", "terminal", "execute_code", "process", "run_shell_command",
+             "bash", "eval":
             self = .command
-        case "Read", "NotebookRead", "read_file", "view_file", "read_many_files":
+        case "Read", "NotebookRead", "read_file", "view_file", "read_many_files", "read":
             self = .read
-        case "Grep", "Glob", "LS", "search_files", "list_files", "find_files", "glob", "search_file_content", "list_directory":
+        case "Grep", "Glob", "LS", "search_files", "list_files", "find_files", "glob", "search_file_content", "list_directory",
+             "grep", "find", "ls", "ast_grep", "grep_search":
             self = .search
         case "WebFetch", "WebSearch", "web_search", "web_extract", "web_fetch", "google_web_search":
             self = .web
-        case "Task", "Agent", "delegate_task":
+        case "Task", "Agent", "delegate_task", "task", "agent":
             self = .subagent
-        case "AskUserQuestion", "clarify":
+        case "AskUserQuestion", "clarify", "ask", "ask_user_question":
             self = .question
         default:
             self = toolName.hasPrefix("browser") ? .web : .other

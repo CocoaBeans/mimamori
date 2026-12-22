@@ -1050,6 +1050,26 @@ struct AgentTurnTests {
         #expect(AgentToolCategory(toolName: "mcp__notion__search") == .other)
     }
 
+    /// OMP, pi and Qwen Code name their tools in lowercase.
+    @Test(arguments: [
+        ("edit", AgentToolCategory.edit), ("write", .edit), ("ast_edit", .edit), ("notebook_edit", .edit),
+        ("bash", .command), ("eval", .command), ("read", .read),
+        ("grep", .search), ("glob", .search), ("find", .search), ("ls", .search), ("ast_grep", .search), ("grep_search", .search),
+        ("web_search", .web), ("task", .subagent), ("agent", .subagent),
+        ("ask", .question), ("ask_user_question", .question),
+        ("todo", .other), ("wait", .other), ("retain", .other),
+    ])
+    func sortsLowercaseToolNames(_ name: String, _ category: AgentToolCategory) {
+        #expect(AgentToolCategory(toolName: name) == category)
+    }
+
+    /// Every tool that changes files or runs commands has a kind of its own.
+    @Test func sortsEveryMutatingTool() {
+        for name in HookEvent.mutatingTools {
+            #expect(AgentToolCategory(toolName: name) != .other, "\(name)")
+        }
+    }
+
     @Test func findsTheParentProcess() {
         #expect(ProcessInspector.parentPID(of: getpid()) == getppid())
         #expect(ProcessInspector.parentPID(of: -1) == nil)

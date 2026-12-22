@@ -94,13 +94,15 @@ var MimamoriBoard = (function () {
   // Tool names by kind of step, across agents (AgentToolCategory).
   var TOOLS = {
     edit: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Delete', 'write_file', 'patch', 'apply_patch', 'edit_file',
-           'delete_file', 'replace'],
-    command: ['Bash', 'BashOutput', 'KillShell', 'Shell', 'terminal', 'execute_code', 'process', 'run_shell_command'],
-    read: ['Read', 'NotebookRead', 'read_file', 'view_file', 'read_many_files'],
-    search: ['Grep', 'Glob', 'LS', 'search_files', 'list_files', 'find_files', 'glob', 'search_file_content', 'list_directory'],
+           'delete_file', 'replace', 'edit', 'write', 'ast_edit', 'notebook_edit'],
+    command: ['Bash', 'BashOutput', 'KillShell', 'Shell', 'terminal', 'execute_code', 'process', 'run_shell_command',
+              'bash', 'eval'],
+    read: ['Read', 'NotebookRead', 'read_file', 'view_file', 'read_many_files', 'read'],
+    search: ['Grep', 'Glob', 'LS', 'search_files', 'list_files', 'find_files', 'glob', 'search_file_content', 'list_directory',
+             'grep', 'find', 'ls', 'ast_grep', 'grep_search'],
     web: ['WebFetch', 'WebSearch', 'web_search', 'web_extract', 'web_fetch', 'google_web_search'],
-    subagent: ['Task', 'Agent', 'delegate_task'],
-    question: ['AskUserQuestion', 'clarify']
+    subagent: ['Task', 'Agent', 'delegate_task', 'task', 'agent'],
+    question: ['AskUserQuestion', 'clarify', 'ask', 'ask_user_question']
   };
   var KINDS = [['edit', 'edit', 'edits'], ['command', 'command', 'commands'], ['read', 'read', 'reads'],
                ['search', 'search', 'searches'], ['web', 'web lookup', 'web lookups'], ['subagent', 'subagent', 'subagents'],

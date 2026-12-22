@@ -10,6 +10,10 @@ the ones the update window and the release page show, are in [docs/releases](doc
 
 ### Fixed
 
+- **OMP's, pi's and Qwen Code's steps count as what they are**: their commands, edits, reads,
+  searches, subagents and questions showed as "other steps" on the cards, in the feed and on the
+  Timeline, which also took no snapshot after their edits. Steps already on the Timeline are sorted
+  too ([#165](https://github.com/CocoaBeans/mimamori/pull/165)).
 - **The Timeline shows the turn an agent is in, however it began**: when Claude Code carried on by
   itself, after a stop hook for instance, the turn had no shaded band until it ended, and the
   playhead on its steps said "No Turn Here"

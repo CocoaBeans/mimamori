@@ -156,8 +156,9 @@ extension StatusBoardScriptTests {
         "run_shell_command", "Read", "NotebookRead", "read_file", "view_file", "read_many_files", "Grep", "Glob", "LS",
         "search_files", "list_files", "find_files", "glob", "search_file_content", "list_directory", "WebFetch",
         "WebSearch", "web_search", "web_extract", "web_fetch", "google_web_search", "Task", "Agent", "delegate_task",
-        "AskUserQuestion", "clarify", "browser_navigate", "browser", "mcp__github__create_issue", "TodoWrite", "edit",
-        "bash", "",
+        "AskUserQuestion", "clarify", "browser_navigate", "browser", "mcp__github__create_issue", "TodoWrite",
+        "edit", "write", "ast_edit", "notebook_edit", "bash", "eval", "read", "grep", "find", "ls", "ast_grep",
+        "grep_search", "task", "agent", "ask", "ask_user_question", "todo", "wait", "",
     ]
 
     @Test func sortsToolsAsTheMacDoes() throws {
