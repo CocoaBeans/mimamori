@@ -169,6 +169,12 @@
   .card p { margin: 0; color: var(--muted); font-size: 15.5px; }
   .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: center; }
   .split img { width: 100%; max-width: 460px; height: auto; display: block; justify-self: center; }
+  /* The picture carries its window's shadow in a clear margin, so it hangs out by that much to line up. */
+  .shot { margin: -16px -2.9% 0; }
+  .shot img { display: block; width: 100%; height: auto; }
+  .shot + .caption { margin: 0 auto 36px; }
+  /* ⇧, ⌘ and ⌥ are small and faint in the code font. */
+  .card kbd { font: inherit; color: var(--text); }
   .agents { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 0; padding: 0; list-style: none; }
   .agents li { padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--surface-line); font-size: 14.5px; }
   .checks { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
@@ -199,6 +205,9 @@
     .name .kanji { writing-mode: horizontal-tb; }
     section { padding-top: 64px; }
     .brew { font-size: 13px; }
+    /* Too small to read at a phone's width, so it scrolls sideways instead. */
+    .shot { margin: 0 -16px; overflow-x: auto; }
+    .shot img { width: 760px; max-width: none; }
   }
   @media (prefers-reduced-motion: reduce) {
     .lantern::before { animation: none; }
@@ -211,6 +220,7 @@
     <a class="brand" href="#"><img src="media/icon-512.png" alt="" width="30" height="30">Mimamori</a>
     <nav class="links" aria-label="Site">
       <a class="wide" href="#features">Features</a>
+      <a class="wide" href="#timeline">Timeline</a>
       <a class="wide" href="#privacy">Privacy</a>
       <a href="#install">Install</a>
       <a href="https://github.com/CocoaBeans/mimamori">GitHub</a>
@@ -293,10 +303,6 @@
           <p>When Claude Code hands work to subagents, its card stays at work until the last one finishes, and lists each with its task and latest step. Commands left running in the background show too.</p>
         </div>
         <div class="card">
-          <h3><span class="dot" style="background:var(--accent)"></span>Plays the work back</h3>
-          <p>A Timeline window lays every agent's steps along time. Drag the playhead back to any moment for the step running then, its turn's prompt, and the files as they were after each edit, with their diffs.</p>
-        </div>
-        <div class="card">
           <h3><span class="dot" style="background:var(--removed)"></span>Flags what deserves a look</h3>
           <p>Secrets and <code>.env</code> files, lockfiles, CI and agent instruction files, skipped or deleted tests, mass deletions, conflict markers, and edits outside your scope.</p>
         </div>
@@ -347,6 +353,34 @@
         <p class="fine" style="text-align:left">Or any agent that can run a command from a hook. Copy Prompt in Mimamori's settings has an agent connect itself.</p>
       </div>
       <img src="media/mimamori-agents.png" alt="The Agents window: Codex waiting for permission to run a migration, Claude Code working through its steps, Gemini CLI ready for its next prompt, and Cursor's ended session folded away" loading="lazy" width="1423" height="2083">
+    </div>
+  </section>
+
+  <section id="timeline">
+    <div class="wrap">
+      <h2>Go back to any moment</h2>
+      <p class="lede">The Timeline window lays out every step your agents took in a worktree, with a track for each session and its subagents beneath. Drag the playhead to see the step running at that moment, the prompt that began its turn, and the files as that step left them.</p>
+      <figure class="shot">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="media/mimamori-timeline-dark.png">
+          <img src="media/mimamori-timeline.png" alt="The Timeline window for a worktree's feature/login branch: Claude Code's and Codex's steps along time, with a subagent's row and three folded quiets, and the snapshots in a row beneath. Below, the edit at the playhead is picked out in its turn's list of steps, beside the diff of what it changed in Session.swift" loading="lazy" width="2334" height="1574">
+        </picture>
+      </figure>
+      <p class="caption">The playhead is on Claude Code's second edit to Session.swift. Its turn is on the left, and what the edit changed is on the right.</p>
+      <div class="grid">
+        <div class="card">
+          <h3><span class="dot" style="background:var(--function)"></span>The files, edit by edit</h3>
+          <p>With hooks connected, Mimamori takes a snapshot after an agent's edits. See what changed at that step, or everything up to it, with each file's diff.</p>
+        </div>
+        <div class="card">
+          <h3><span class="dot" style="background:var(--added)"></span>A colour for each kind of step</h3>
+          <p>Edits, commands, reads, questions and failures each look different, and the key under the tracks counts them. Long quiets fold away.</p>
+        </div>
+        <div class="card">
+          <h3><span class="dot" style="background:var(--number)"></span>Made for the keyboard</h3>
+          <p>Open it with <kbd>⇧⌘T</kbd>, or click the strip on an agent's card. Arrow keys go step by step, with <kbd>⇧</kbd> turn by turn, and with <kbd>⌥</kbd> snapshot by snapshot.</p>
+        </div>
+      </div>
     </div>
   </section>
 

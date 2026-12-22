@@ -1,12 +1,13 @@
 name: Website
 
 on:
-  # The site is site/ plus the README's Agents window screenshot, so it deploys when either changes.
+  # The site is site/ plus the README's Agents and Timeline screenshots, so it deploys when any changes.
   push:
     branches: [main]
     paths:
       - 'site/**'
       - 'docs/mimamori-agents.png'
+      - 'docs/mimamori-timeline*.png'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -34,7 +35,7 @@ jobs:
         run: |
           mkdir -p _site
           cp -R site/. _site/
-          cp docs/mimamori-agents.png _site/media/
+          cp docs/mimamori-agents.png docs/mimamori-timeline.png docs/mimamori-timeline-dark.png _site/media/
 
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
