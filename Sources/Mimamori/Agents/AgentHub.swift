@@ -1133,11 +1133,15 @@ final class AgentHub {
         }
     }
 
-    /// The Timeline's lanes, by `TimelineLane.id`, whose session is in a turn now.
-    func lanesInTurn(in worktree: String) -> Set<String> {
-        Set((machines[worktree] ?? [:]).values.compactMap(\.status).filter { $0.turnStartedAt != nil }.map { status in
-            TimelineLane.id(session: status.sessionID, agent: status.agent.id)
-        })
+    /// The turns `worktree`'s sessions are in now, for the Timeline window, oldest first.
+    func liveTurns(in worktree: String) -> [TimelineLiveTurn] {
+        let turns = (machines[worktree] ?? [:]).values.compactMap(\.status).compactMap { status in
+            status.turnStartedAt.map { started in
+                TimelineLiveTurn(sessionID: status.sessionID, agent: status.agent.id, startedAt: started, prompt: status.task)
+            }
+        }
+        // In one order, so the window can tell when they change.
+        return turns.sorted { ($0.startedAt, $0.sessionID ?? "") < ($1.startedAt, $1.sessionID ?? "") }
     }
 
     func presence(for worktree: String) -> AgentPresence? {

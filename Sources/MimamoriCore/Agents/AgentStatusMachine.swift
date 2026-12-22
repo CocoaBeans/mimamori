@@ -493,18 +493,20 @@ public struct AgentStatusMachine: Sendable {
 
         case .preToolUse:
             let tool = event.toolName ?? "tool"
-            // A subagent's step after the agent's turn ended is the subagent's: no turn starts, and
-            // the agent's own status stays as it is.
-            let subagentAfterTurn = event.agentID != nil && current.turnStartedAt == nil
+            // A subagent's step after the agent's turn ended is the subagent's, and a card's call is
+            // the card's whenever it comes: no turn starts, and the agent's own status stays as it is.
+            let notTheAgents = event.isCardCall || (event.agentID != nil && current.turnStartedAt == nil)
+            // Heard first from a card, the session is open and in no turn Mimamori knows of.
+            if event.isCardCall, current.activity == .idle { set(.ready) }
             // A call with no turn under way: Mimamori started (or restarted) mid-turn and never saw
             // the prompt. The turn starts here, so its steps, files and timeline still show.
-            if current.turnStartedAt == nil, !subagentAfterTurn {
+            if current.turnStartedAt == nil, !notTheAgents {
                 current.turnStartedAt = now
                 current.lastTurnStartedAt = now
                 current.turnStartUnheard = true
                 current.toolCallsThisTurn = 0
             }
-            if !subagentAfterTurn { current.toolCallsThisTurn += 1 }
+            if !notTheAgents { current.toolCallsThisTurn += 1 }
             if event.ranFromCode { finishCodeCalls() }
             let call = AgentToolCall(id: event.toolUseID ?? UUID().uuidString, toolName: tool, summary: event.summary,
                                      filePath: event.filePath, startedAt: now, agentID: event.agentID)
@@ -536,7 +538,7 @@ public struct AgentStatusMachine: Sendable {
                 current.questions = event.questions
                 notes.append(AgentNote(kind: .waiting, title: "\(agentName) has a question for you", detail: event.summary))
             } else {
-                if !waitingElsewhere, !subagentAfterTurn, !current.waitingOnSubagents { set(.working(tool: tool, detail: event.summary)) }
+                if !waitingElsewhere, !notTheAgents, !current.waitingOnSubagents { set(.working(tool: tool, detail: event.summary)) }
                 notes.append(AgentNote(kind: .toolCall, title: "\(agentName): \(tool)", detail: event.summary,
                                        filePath: event.filePath, isMutatingTool: event.isMutatingTool))
             }
@@ -562,6 +564,14 @@ public struct AgentStatusMachine: Sendable {
             if settlesPermission(endedCall: finished) {
                 if current.waitingOnSubagents {
                     settleWaiting()
+                } else if event.isCardCall {
+                    // It says nothing of the agent, unless the card's own request was what waited
+                    // on you: then the agent is back to what it was.
+                    if current.turnStartedAt == nil {
+                        if current.activity.isMidTurn { set(.ready) }
+                    } else if case .needsPermission = current.activity {
+                        set(.working(tool: nil, detail: nil))
+                    }
                 } else if event.agentID == nil || current.turnStartedAt != nil {
                     set(.working(tool: nil, detail: nil))
                 }

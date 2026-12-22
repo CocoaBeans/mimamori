@@ -8,6 +8,16 @@ the ones the update window and the release page show, are in [docs/releases](doc
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Timeline shows the turn an agent is in, however it began**: when Claude Code carried on by
+  itself, after a stop hook for instance, the turn had no shaded band until it ended, and the
+  playhead on its steps said "No Turn Here"
+  ([#163](https://github.com/CocoaBeans/mimamori/pull/163)).
+- **A card in the chat no longer looks like the agent working**: a Jira card refreshing itself after
+  Claude Code finished made Mimamori say it was working again, and hid the start of your next
+  turn ([#163](https://github.com/CocoaBeans/mimamori/pull/163)).
+
 ## [1.9.0] - 2026-12-20
 
 ### Added

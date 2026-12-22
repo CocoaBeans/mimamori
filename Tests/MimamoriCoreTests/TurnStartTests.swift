@@ -299,6 +299,61 @@ struct TurnStartTests {
         #expect(!claudeMoved)
     }
 
+    /// A call a card in the chat made: Atlassian's, refreshing the issue it shows (2026-12-21).
+    private func cardEvent(_ name: HookEvent.Name, at seconds: TimeInterval) -> HookEvent {
+        HookEvent(name: name, rawName: name.rawValue, sessionID: "s1", cwd: "/repo", toolName: "mcp__claude_ai_Atlassian__getJiraIssue",
+                  toolUseID: "toolu_mcp_call_4c9876cd2b724b168075e1ffd80c0402", receivedAt: date(seconds))
+    }
+
+    @Test func aCardsCallAfterTheTurnStartsNoTurn() throws {
+        var machine = AgentStatusMachine()
+        _ = machine.apply(event(.userPromptSubmit, message: "look it up", at: 0))
+        _ = machine.apply(event(.stop, at: 95))
+        _ = machine.apply(cardEvent(.preToolUse, at: 96))
+        #expect(machine.status?.activity == .ready && machine.status?.turnStartedAt == nil)
+        let ended = machine.apply(cardEvent(.postToolUse, at: 97))
+        #expect(machine.status?.activity == .ready && machine.status?.turnStartedAt == nil)
+        // Still a step on the Timeline.
+        #expect(ended.compactMap(\.step?.outcome) == [.finished])
+        // Your next prompt starts its turn, under its own words.
+        let notes = machine.apply(event(.userPromptSubmit, message: "update the stack", at: 121))
+        let turn = try #require(notes.first { $0.kind == .turnStarted }?.turn)
+        #expect(turn.startedAt == date(121) && turn.prompt == "update the stack")
+        #expect(machine.status?.task == "update the stack")
+    }
+
+    @Test func aCardsCallDuringATurnLeavesTheStatusAlone() {
+        var machine = AgentStatusMachine()
+        _ = machine.apply(event(.userPromptSubmit, message: "task", at: 0))
+        _ = machine.apply(event(.preToolUse, tool: "Bash", at: 1))
+        _ = machine.apply(event(.permissionRequest, tool: "Bash", at: 2))
+        let waiting = machine.status?.activity
+        _ = machine.apply(cardEvent(.preToolUse, at: 3))
+        _ = machine.apply(cardEvent(.postToolUse, at: 4))
+        #expect(machine.status?.activity == waiting && machine.status?.activity.needsAttention == true)
+        #expect(machine.status?.toolCallsThisTurn == 1)
+    }
+
+    @Test func aCardsOwnRequestAnsweredGoesBackToReady() {
+        var machine = AgentStatusMachine()
+        _ = machine.apply(event(.userPromptSubmit, message: "task", at: 0))
+        _ = machine.apply(event(.stop, at: 5))
+        _ = machine.apply(cardEvent(.preToolUse, at: 6))
+        _ = machine.apply(cardEvent(.permissionRequest, at: 7))
+        #expect(machine.status?.activity.needsAttention == true)
+        let approved = machine.noteApproved(at: date(8))
+        #expect(approved)
+        _ = machine.apply(cardEvent(.postToolUse, at: 9))
+        #expect(machine.status?.activity == .ready)
+    }
+
+    @Test func aSessionFirstHeardFromACardIsReady() {
+        var machine = AgentStatusMachine()
+        _ = machine.apply(cardEvent(.preToolUse, at: 0))
+        _ = machine.apply(cardEvent(.postToolUse, at: 1))
+        #expect(machine.status?.activity == .ready && machine.status?.turnStartedAt == nil)
+    }
+
     @Test func aSessionsClockStartsAtItsSessionStart() throws {
         var machine = AgentStatusMachine()
         _ = machine.apply(event(.sessionStart, message: "startup", at: 0))

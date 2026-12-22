@@ -18,6 +18,11 @@ struct TimelineHistoryTests {
                                      endedAt: to.map(at), prompt: prompt))
     }
 
+    /// The turn a session's status says it is in.
+    private func current(_ from: TimeInterval, session: String = "s1", prompt: String? = nil) -> TimelineLiveTurn {
+        TimelineLiveTurn(sessionID: session, agent: "claude", startedAt: at(from), prompt: prompt)
+    }
+
     @Test func groupsStepsIntoLanesBySession() {
         let history = TimelineHistory(lines: [
             step("b", "Edit", from: 20, to: 22, session: "s2", agent: "hermes"),
@@ -54,7 +59,7 @@ struct TimelineHistoryTests {
             // Hooks moved the start back after the turn began.
             turn(-3, 60, prompt: "Add a form"),
             turn(100, nil, prompt: "Now the tests"),
-        ], inTurn: ["session:s1"])
+        ], inTurn: [current(100)])
         #expect(history.turns.count == 2)
         #expect(history.turns[0].startedAt == at(-3) && history.turns[0].endedAt == at(60))
         #expect(history.turns[0].prompt == "Add a form")
@@ -75,13 +80,41 @@ struct TimelineHistoryTests {
         // Mimamori quit before the end came, and the session is gone.
         #expect(TimelineHistory(lines: lines).turns.map(\.endedAt) == [at(12)])
         // Still in it.
-        #expect(TimelineHistory(lines: lines, inTurn: ["session:s1"]).turns.map(\.endedAt) == [nil])
+        #expect(TimelineHistory(lines: lines, inTurn: [current(0)]).turns.map(\.endedAt) == [nil])
         // A call still open says so too.
         let open = AgentToolCall(id: "c", toolName: "Bash", summary: nil, filePath: nil, startedAt: at(20))
         let live = TimelineLiveCall(sessionID: "s1", agent: "claude", call: open, waiting: false)
         #expect(TimelineHistory(lines: lines, live: [live]).turns.map(\.endedAt) == [nil])
         // With no step, it ends where it began.
         #expect(TimelineHistory(lines: [turn(0, nil)]).turns.map(\.endedAt) == [at(0)])
+    }
+
+    @Test func aTurnUnderWayWithNoStartInTheLogShowsToo() throws {
+        // The agent went on after its turn ended, as a stop hook makes it: no prompt came.
+        let lines = [turn(0, 10, prompt: "Fix it"), step("a", "Read", from: 5, to: 8), step("b", "Bash", from: 12, to: 20)]
+        let history = TimelineHistory(lines: lines, inTurn: [current(12, prompt: "Fix it\nand test it")])
+        #expect(history.turns.map(\.startedAt) == [at(0), at(12)])
+        #expect(history.turns.map(\.endedAt) == [at(10), nil])
+        let turn = try #require(history.turn(in: "session:s1", at: at(15), now: at(30)))
+        #expect(turn.startedAt == at(12) && turn.prompt == "Fix it")
+        // Its end, once told, takes its place.
+        let ended = TimelineHistory(lines: lines + [self.turn(12, 25, prompt: "Fix it")])
+        #expect(ended.turns.map(\.id) == history.turns.map(\.id))
+        #expect(ended.turns.last?.endedAt == at(25))
+    }
+
+    @Test func aTurnJoinedMidwayKeepsItsStartFromTheLog() {
+        // Mimamori restarted, or Claude Code compacted, mid-turn: the status counts from the next step.
+        let lines = [turn(0, nil, prompt: "Fix it"), step("a", "Read", from: 5, to: 8)]
+        let history = TimelineHistory(lines: lines, inTurn: [current(50)])
+        #expect(history.turns.map(\.startedAt) == [at(0)])
+        #expect(history.turns.first?.endedAt == nil && history.turns.first?.prompt == "Fix it")
+    }
+
+    @Test func aTurnBeforeItsFirstStepHasALane() {
+        let history = TimelineHistory(lines: [step("a", "Read", from: 5, to: 8)], inTurn: [current(20, session: "s2")])
+        #expect(history.lanes.map(\.id) == ["session:s1", "session:s2"])
+        #expect(history.turns.map(\.laneID) == ["session:s2"])
     }
 
     @Test func twoSessionsMayShareACallID() {

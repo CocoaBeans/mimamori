@@ -223,6 +223,11 @@ public struct HookEvent: Sendable, Hashable {
         return Self.mutatingTools.contains(toolName) || toolName.hasPrefix("mcp__") && toolName.lowercased().contains("write")
     }
 
+    /// A call a card in the chat made by itself, such as Atlassian's refreshing the Jira issue it
+    /// shows, not one the agent made. Claude Code runs its hooks for these too, even after the turn
+    /// has ended, and only their ids tell them apart.
+    public var isCardCall: Bool { toolUseID?.hasPrefix("toolu_mcp_call_") ?? false }
+
     /// Tools that stop and ask you something; the agent is blocked until you answer.
     public var isQuestionTool: Bool { toolName.map(Self.questionTools.contains) ?? false }
 

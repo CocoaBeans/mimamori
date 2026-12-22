@@ -51,7 +51,7 @@ struct WorktreeTimelineView: View {
     @State private var loaded = false
     @State private var history = TimelineHistory(lines: [])
     @State private var liveCalls: [TimelineLiveCall] = []
-    @State private var lanesInTurn: Set<String> = []
+    @State private var liveTurns: [TimelineLiveTurn] = []
     /// The lines kept so far, and how many of the model's recorded lines have been looked at.
     @State private var seenLines = Set<StepLogLine>()
     @State private var takenLines = 0
@@ -235,9 +235,11 @@ struct WorktreeTimelineView: View {
     }
 
     private func rebuild() {
-        // Fresh, so a turn that just began isn't taken for one left open.
-        lanesInTurn = model.agentHub.lanesInTurn(in: worktree)
-        history = TimelineHistory(lines: lines, live: liveCalls, snapshots: session.snapshots, inTurn: lanesInTurn)
+        // Both fresh, so a turn that just began isn't taken for one left open, and one that just
+        // ended has its end.
+        takeNewLines()
+        liveTurns = model.agentHub.liveTurns(in: worktree)
+        history = TimelineHistory(lines: lines, live: liveCalls, snapshots: session.snapshots, inTurn: liveTurns)
         // What just came in may be dated after the clock, which moves on only now and then.
         now = max(now, Date())
     }
@@ -249,10 +251,8 @@ struct WorktreeTimelineView: View {
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(1))
             let calls = model.agentHub.liveCalls(in: worktree)
-            let inTurn = model.agentHub.lanesInTurn(in: worktree)
-            if calls != liveCalls || inTurn != lanesInTurn {
+            if calls != liveCalls || model.agentHub.liveTurns(in: worktree) != liveTurns {
                 liveCalls = calls
-                lanesInTurn = inTurn
                 rebuild()
             }
             if live || !liveCalls.isEmpty || Date().timeIntervalSince(now) >= 30 {

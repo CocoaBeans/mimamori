@@ -70,8 +70,24 @@ public struct TimelineLiveCall: Sendable, Hashable {
     }
 }
 
+/// The turn a session is in now, as its status holds it. The step log may have no start of it: an
+/// agent that carries on after a stop hook, or that Mimamori joined midway, sends no prompt.
+public struct TimelineLiveTurn: Sendable, Hashable {
+    public var sessionID: String?
+    public var agent: String
+    public var startedAt: Date
+    public var prompt: String?
+
+    public init(sessionID: String?, agent: String, startedAt: Date, prompt: String? = nil) {
+        self.sessionID = sessionID
+        self.agent = agent
+        self.startedAt = startedAt
+        self.prompt = TurnRecord.firstLine(of: prompt)
+    }
+}
+
 /// A worktree's agent history for the Timeline window: lanes, steps and turns, from the step log
-/// and the calls still open, and its snapshots.
+/// and the calls and turns still open, and its snapshots.
 public struct TimelineHistory: Sendable, Equatable {
     /// In the order their first step or turn came.
     public private(set) var lanes: [TimelineLane] = []
@@ -89,10 +105,10 @@ public struct TimelineHistory: Sendable, Equatable {
     /// The longest a finished step ran, which bounds how far back one can still cover a moment.
     private(set) var longestSettled: TimeInterval = 0
 
-    /// `inTurn`: the lanes whose session is in a turn now. A turn left open in any other lane, its
-    /// end never told (Mimamori quit before it came), ends at the lane's last step.
+    /// `inTurn`: the turns sessions are in now. A turn left open in any other lane, its end never
+    /// told (Mimamori quit before it came), ends at the lane's last step.
     public init(lines: [StepLogLine], live: [TimelineLiveCall] = [], snapshots: [SnapshotRecord] = [],
-                inTurn: Set<String> = []) {
+                inTurn: [TimelineLiveTurn] = []) {
         self.snapshots = snapshots.sorted { ($0.date, $0.id) < ($1.date, $1.id) }
         var seenSteps = Set<String>()
         var laneOrder: [String] = []
@@ -145,7 +161,15 @@ public struct TimelineHistory: Sendable, Equatable {
         settledBusy = TimelineScale.merge(settled + self.snapshots.map { $0.date...$0.date }, within: TimelineScale.foldAfter)
         turns = Self.mergeTurns(turnRecords)
         // A lane with a call still open is in a turn, whatever its status says.
-        let busyLanes = inTurn.union(runningSteps.map(\.laneID))
+        var busyLanes = Set(runningSteps.map(\.laneID))
+        for current in inTurn {
+            let laneID = lane(session: current.sessionID, agent: current.agent, at: current.startedAt)
+            busyLanes.insert(laneID)
+            // One the log has open already is this one, begun at its prompt.
+            guard !turns.contains(where: { $0.laneID == laneID && $0.endedAt == nil }) else { continue }
+            turns.append(TimelineTurn(laneID: laneID, startedAt: current.startedAt, endedAt: nil, prompt: current.prompt))
+        }
+        turns.sort { ($0.startedAt, $0.laneID) < ($1.startedAt, $1.laneID) }
         for index in turns.indices where turns[index].endedAt == nil && !busyLanes.contains(turns[index].laneID) {
             let turn = turns[index]
             let lastStep = steps.last { $0.laneID == turn.laneID && $0.startedAt >= turn.startedAt }
