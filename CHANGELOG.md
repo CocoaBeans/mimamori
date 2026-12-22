@@ -8,6 +8,8 @@ the ones the update window and the release page show, are in [docs/releases](doc
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-22
+
 ### Fixed
 
 - **OMP's, pi's and Qwen Code's steps count as what they are**: their commands, edits, reads,
@@ -482,7 +484,8 @@ the ones the update window and the release page show, are in [docs/releases](doc
   Markdown.
 - Automatic updates through Sparkle.
 
-[Unreleased]: https://github.com/CocoaBeans/mimamori/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/CocoaBeans/mimamori/compare/v1.9.1...HEAD
+[1.9.1]: https://github.com/CocoaBeans/mimamori/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/CocoaBeans/mimamori/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/CocoaBeans/mimamori/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/CocoaBeans/mimamori/compare/v1.6.1...v1.7.0
