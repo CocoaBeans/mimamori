@@ -50,9 +50,10 @@ public enum PiExtension {
     private static let template = #"""
     // Reports this __NAME__ session to Mimamori, which shows what your agents are doing in each worktree.
     // Set up from Mimamori's Settings › Agents › Other Agents. Delete this file to stop.
+    import { existsSync } from "node:fs";
     import { request } from "node:http";
     import { homedir } from "node:os";
-    import { join } from "node:path";
+    import { join, resolve } from "node:path";
 
     const SOCKET = __SOCKET__;
     const ADDRESS = "/event?agent=__AGENT__";
@@ -201,6 +202,22 @@ public enum PiExtension {
       return out;
     }
 
+    // The file an edit of OMP's names in its patch's first line ("@@:open path", "[path#hash]" or
+    // "*** Update File: path"), if it is there: the name can be shortened, and a new file is known
+    // once the edit ends. Nothing else of the patch leaves here.
+    function namedFile(patch: unknown, cwd: unknown): string | undefined {
+      if (typeof patch !== "string" || typeof cwd !== "string") return undefined;
+      const line = patch.slice(0, 4000).trimStart().replace(/^\*\*\* Begin Patch\s+/, "").split("\n", 1)[0].trim();
+      const name = /^(?:@@:open |\*\*\* Update File: )(.+)$/.exec(line)?.[1] ?? /^\[(.+?)(?:#[0-9A-Za-z]+)?\]$/.exec(line)?.[1];
+      try { return name && existsSync(resolve(cwd, name.trim())) ? name.trim() : undefined; } catch { return undefined; }
+    }
+
+    // The file an edit changed, as its result says: the first, when it changed several.
+    function editedFile(details: any): string | undefined {
+      const path = details?.path ?? details?.perFileResults?.[0]?.path;
+      return typeof path === "string" && path ? path : undefined;
+    }
+
     function text(content: unknown): string | undefined {
       if (!Array.isArray(content)) return undefined;
       const block = content.find((item: any) => item?.type === "text" && typeof item.text === "string");
@@ -245,7 +262,9 @@ public enum PiExtension {
       });
 
       pi.on("tool_call", (event: any, ctx: any) => {
-        post({ ...base("tool_start", ctx), tool_name: event.toolName, tool_use_id: event.toolCallId, tool_input: inputs(event.input, event.toolName) });
+        const input = inputs(event.input, event.toolName);
+        if (event.toolName === "edit") input.path ??= namedFile(event.input?.input, ctx?.cwd);
+        post({ ...base("tool_start", ctx), tool_name: event.toolName, tool_use_id: event.toolCallId, tool_input: input });
       });
 
       pi.on("tool_approval_requested", (event: any, ctx: any) => {
@@ -275,11 +294,13 @@ public enum PiExtension {
       });
 
       pi.on("tool_result", (event: any, ctx: any) => {
+        const input = inputs(event.input);
+        if (event.toolName === "edit") input.path = editedFile(event.details) ?? input.path;
         post({
           ...base(event.isError ? "tool_failed" : "tool_end", ctx),
           tool_name: event.toolName,
           tool_use_id: event.toolCallId,
-          tool_input: inputs(event.input),
+          tool_input: input,
           error: event.isError ? text(event.content) : undefined,
         });
       });

@@ -577,7 +577,31 @@ struct OMPTests {
     @Test func theExtensionSendsAsksFormOnly() {
         let source = PiExtension.source(for: .omp, socketPath: socket, home: home)
         #expect(source.contains(#"if (tool === "ask" && typeof form === "string") out.html = form.slice(0, FORM_LIMIT);"#))
-        #expect(source.contains("tool_input: inputs(event.input, event.toolName)"))
+        #expect(source.contains("const input = inputs(event.input, event.toolName);"))
+    }
+
+    /// OMP's edit names its file inside the patch, sometimes shortened; its result has the whole path.
+    @Test func anEditTakesTheFileItsEndNames() throws {
+        var machine = AgentStatusMachine()
+        _ = machine.apply(try #require(translate(#"{"event":"turn_start","session_id":"s1","cwd":"/repo","prompt":"Fix it"}"#)))
+        for (id, start) in [("e1", "{}"), ("e2", #"{"path":"a.ts"}"#), ("e3", #"{"path":"src/a.ts"}"#)] {
+            _ = machine.apply(try #require(translate(#"{"event":"tool_start","session_id":"s1","cwd":"/repo","tool_name":"edit","tool_use_id":"\#(id)","tool_input":\#(start)}"#)))
+            let notes = machine.apply(try #require(translate(#"{"event":"tool_end","session_id":"s1","cwd":"/repo","tool_name":"edit","tool_use_id":"\#(id)","tool_input":{"path":"/repo/src/a.ts"}}"#)))
+            let step = try #require(notes.compactMap(\.step).first)
+            #expect(step.path == "/repo/src/a.ts", "\(id)")
+            #expect(step.summary?.hasSuffix("src/a.ts") == true, "\(id)")
+        }
+        // An end that names no file leaves what the start said.
+        _ = machine.apply(try #require(translate(#"{"event":"tool_start","session_id":"s1","cwd":"/repo","tool_name":"edit","tool_use_id":"e4","tool_input":{"path":"b.ts"}}"#)))
+        let notes = machine.apply(try #require(translate(#"{"event":"tool_failed","session_id":"s1","cwd":"/repo","tool_name":"edit","tool_use_id":"e4","tool_input":{}}"#)))
+        #expect(notes.compactMap(\.step).first?.path == "/repo/b.ts")
+    }
+
+    @Test func theExtensionSendsOnlyTheFileOfAnEdit() {
+        let source = PiExtension.source(for: .omp, socketPath: socket, home: home)
+        #expect(source.contains(#"if (event.toolName === "edit") input.path ??= namedFile(event.input?.input, ctx?.cwd);"#))
+        #expect(source.contains(#"if (event.toolName === "edit") input.path = editedFile(event.details) ?? input.path;"#))
+        #expect(source.contains(#"const INPUTS = ["path", "file_path", "command", "pattern", "url", "description", "prompt", "query", "question", "title"];"#))
     }
 }
 

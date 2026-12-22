@@ -340,6 +340,12 @@ public struct AgentStatusMachine: Sendable {
             guard let index else { return nil }
             if current.recentToolCalls[index].finishedAt == nil { current.recentToolCalls[index].finishedAt = now }
             if failed { current.recentToolCalls[index].failed = true }
+            // OMP's edits say which file they changed once they end.
+            if let path = event.filePath, event.toolUseID == current.recentToolCalls[index].id,
+               current.recentToolCalls[index].filePath != path {
+                current.recentToolCalls[index].filePath = path
+                current.recentToolCalls[index].summary = event.summary
+            }
             return current.recentToolCalls[index].id
         }
 
