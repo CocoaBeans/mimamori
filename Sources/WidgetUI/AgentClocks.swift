@@ -31,15 +31,25 @@ struct AgentClocks: View {
     var body: some View {
         if let first = parts.first {
             ViewThatFits(in: .horizontal) {
-                label(parts)
-                label([first])
+                AgentClocksLine(parts: parts)
+                AgentClocksLine(parts: [first])
                 EmptyView()
             }
             .help(AgentClockText.help)
         }
     }
+}
 
-    private func label(_ parts: [String]) -> some View {
+/// The clocks at their full width, for a layout that already chooses what fits: `AgentClocks` in it
+/// would have every choice measured again for each of its own.
+struct AgentClocksLine: View {
+    let parts: [String]
+
+    var body: some View {
+        if !parts.isEmpty { label }
+    }
+
+    private var label: some View {
         Label(parts.joined(separator: " · "), systemImage: "clock")
             .monospacedDigit()
             .lineLimit(1)

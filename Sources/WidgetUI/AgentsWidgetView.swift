@@ -162,14 +162,23 @@ struct StateTimer: View {
     let agent: AgentWidgetSnapshot.Agent
     /// In place of the state's colour, as for `StateBadge`: the companion's Waiting on tasks teal.
     var tint: Color? = nil
+    /// Set where the view is drawn again every few seconds, as the companion's cards are: the timer
+    /// then ticks in room set aside for it (`TimerRoom`), without laying out anything around it.
+    var now: Date? = nil
 
     var body: some View {
         HStack(spacing: 3) {
             switch agent.state {
             case .needsYou, .working:
                 Text(agent.state.verb)
-                Text(agent.since, style: .timer)
-                    .monospacedDigit()
+                if let now {
+                    Text(TimerRoom.text(since: agent.since, now: now))
+                        .monospacedDigit()
+                        .hidden()
+                        .overlay(alignment: .trailing) { timer.fixedSize() }
+                } else {
+                    timer
+                }
             case .ready, .running:
                 Text("\(agent.state.verb) since")
                 Text(agent.since, style: .time)
@@ -179,6 +188,11 @@ struct StateTimer: View {
             }
         }
         .foregroundStyle(tint ?? agent.state.tint)
+    }
+
+    private var timer: some View {
+        Text(agent.since, style: .timer)
+            .monospacedDigit()
     }
 }
 

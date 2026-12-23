@@ -211,7 +211,7 @@ struct AgentCardView: View {
                         .foregroundStyle(.secondary)
                         .fixedSize()
                 }
-                StateTimer(agent: agent, tint: waitsOnTasks ? tint : nil)
+                StateTimer(agent: agent, tint: waitsOnTasks ? tint : nil, now: now)
                     .font(.caption.weight(.medium))
                     .lineLimit(1)
                     .padding(.horizontal, 7)
@@ -276,8 +276,8 @@ struct AgentCardView: View {
 
     /// How long the turn and session have run, and what changed in the worktree.
     @ViewBuilder private var footerStatus: some View {
-        AgentClocks(parts: clocks)
-        if let changes = card?.changes { WorktreeChangeSummary(changes: changes) }
+        AgentClocksLine(parts: clocks)
+        if let changes = card?.changes { WorktreeChangeSummary(changes: changes, shrinks: false) }
     }
 
     @ViewBuilder private var details: some View {
@@ -379,6 +379,9 @@ private struct TouchedFileChips: View {
 /// The clocks and the worktree's changes, on one line when they fit, if need be with the first
 /// clock only. Otherwise the changes go on a line of their own, so a long summary can't push the
 /// card past the screen's edge.
+///
+/// Only the last choice shrinks its parts. A line that fits has them whole, and a `ViewThatFits`
+/// inside each choice of another multiplied the measuring until it held up scrolling.
 private struct ClocksAndChanges: View {
     let clocks: [String]
     let changes: AgentWidgetSnapshot.Card.Changes?
@@ -403,15 +406,15 @@ private struct ClocksAndChanges: View {
     @ViewBuilder private func line(_ clocks: [String]) -> some View {
         if packedRight {
             HStack(spacing: 8) {
-                AgentClocks(parts: clocks)
-                if let changes { WorktreeChangeSummary(changes: changes) }
+                AgentClocksLine(parts: clocks)
+                if let changes { WorktreeChangeSummary(changes: changes, shrinks: false) }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
         } else {
             HStack {
-                AgentClocks(parts: clocks)
+                AgentClocksLine(parts: clocks)
                 Spacer(minLength: 6)
-                if let changes { WorktreeChangeSummary(changes: changes) }
+                if let changes { WorktreeChangeSummary(changes: changes, shrinks: false) }
             }
         }
     }
@@ -421,6 +424,8 @@ private struct ClocksAndChanges: View {
 /// drops the count to review, then the diff bar.
 private struct WorktreeChangeSummary: View {
     let changes: AgentWidgetSnapshot.Card.Changes
+    /// False in a layout that already chooses what fits: the full summary only.
+    var shrinks = true
 
     private var counts: String {
         changes.toReview < changes.files ? "\(changes.files) changed · \(changes.toReview) to review" : "\(changes.files) changed"
@@ -431,10 +436,16 @@ private struct WorktreeChangeSummary: View {
             Text("clean")
                 .fixedSize()
         } else {
-            ViewThatFits(in: .horizontal) {
-                summary(counts, bar: true)
-                summary("\(changes.files) changed", bar: true)
-                summary("\(changes.files) changed", bar: false)
+            Group {
+                if shrinks {
+                    ViewThatFits(in: .horizontal) {
+                        summary(counts, bar: true)
+                        summary("\(changes.files) changed", bar: true)
+                        summary("\(changes.files) changed", bar: false)
+                    }
+                } else {
+                    summary(counts, bar: true)
+                }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityText)
