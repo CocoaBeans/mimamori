@@ -8,6 +8,12 @@ the ones the update window and the release page show, are in [docs/releases](doc
 
 ## [Unreleased]
 
+### Fixed
+
+- **The iPhone companion no longer stutters with several agents at work**: each card's ticking
+  timer had every card laid out again, which held up scrolling and taps once a second
+  ([#169](https://github.com/CocoaBeans/mimamori/pull/169)).
+
 ## [1.9.1] - 2026-12-22
 
 ### Fixed
