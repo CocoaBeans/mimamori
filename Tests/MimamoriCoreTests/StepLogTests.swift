@@ -149,6 +149,12 @@ struct TimelineStepNoteTests {
 
 @Suite("Step log")
 struct StepLogTests {
+    @Test func pathsInsideTheWorktreeAreRelativeToIt() {
+        #expect(StepRecord.path("/w/Sources/A.swift", in: "/w") == "Sources/A.swift")
+        #expect(StepRecord.path("/w2/A.swift", in: "/w") == "/w2/A.swift")
+        #expect(StepRecord.path("A.swift", in: "/w") == "A.swift")
+    }
+
     private func temporaryURL() -> URL {
         FileManager.default.temporaryDirectory
             .appendingPathComponent("mimamori-steps-\(UUID().uuidString)")

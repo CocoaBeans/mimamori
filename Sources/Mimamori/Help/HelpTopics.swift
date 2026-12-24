@@ -174,7 +174,8 @@ struct HelpTopic: Identifiable {
             - **←** and **→** go to the previous and next step, **⇧←** and **⇧→** to the previous and next turn, **⌥←** and **⌥→** to the previous and next snapshot.
             - Scroll sideways to move along, and ⌘-scroll or pinch to zoom; **⌘−**, **⌘=** and **⌘0** zoom out, in, and back to the latest turn. Drag the box in the strip at the top to jump anywhere in the history.
             - Quiet stretches of more than ten minutes fold into a narrow band marked with how long they lasted; click one to open it out.
-            - While the playhead follows now, the window keeps up with the agents as they work. Moving it stops that; **Live** (End) follows again.
+            - While **Live** is lit in the toolbar, the window keeps up with the agents as they work: the playhead stays at now, the step running (or the last one) shows below, and each edit brings up its file's diff. A file you choose yourself stays until the next edit.
+            - Moving the playhead or scrolling away from now stops that. **Go Live** (End, or fn→) follows again.
 
             The key under the tracks counts what is in view. In this window reads, searches and other steps each get their own grey.
 
@@ -332,7 +333,7 @@ struct HelpTopic: Identifiable {
             ## Going back in time
             The Timeline window (**Monitor › Timeline…**, ⇧⌘T) shows each snapshot as a ◆ under the agents' steps, and the start marker as a ⚑. A snapshot taken after an edit belongs to it: point at either and both are ringed.
 
-            Move the playhead and the files beside it follow. On an edit, they're the files as that edit left them; anywhere else, as of the latest snapshot before the playhead. **⌥←** and **⌥→** go from snapshot to snapshot.
+            Move the playhead and the files beside it follow. On an edit, they're the files as that edit left them; anywhere else, as of the latest snapshot before the playhead. While the Timeline is live, they're always the latest. **⌥←** and **⌥→** go from snapshot to snapshot.
             - **What Changed Here** compares that snapshot with the one before it, or the first with the commit it was taken on, so you see what each step did.
             - **All Changes Up to Here** compares it with a baseline instead, as it stood then: **Uncommitted Then** (the commit it was taken on), **Since Start** or **Since Branch Point**. It starts on whichever the main window uses.
 

@@ -68,6 +68,29 @@ extension TimelineHistory {
         return TimelineFiles(snapshot: latest, afterStep: false)
     }
 
+    /// The step to show while following now, which mostly falls between steps: the one running in
+    /// the lane that took a step last, or that last step. A subagent's call is running all the
+    /// while its subagent works, so it doesn't take the place of the subagent's own steps.
+    public var followedStep: TimelineStep? {
+        guard let latest = steps.last else { return nil }
+        return runningSteps.last { $0.laneID == latest.laneID && $0.category != .subagent } ?? latest
+    }
+
+    /// The snapshot to show while following now: the latest, whichever step is running.
+    public var followedFiles: TimelineFiles? {
+        guard let latest = snapshots.last else { return nil }
+        let own = followedStep.flatMap { $0.category == .edit ? snapshot(after: $0) : nil }
+        return TimelineFiles(snapshot: latest, afterStep: own?.id == latest.id)
+    }
+
+    /// The latest edit `snapshot` holds: the one it was taken after, or the last finished by then.
+    public func latestEdit(in snapshot: SnapshotRecord) -> TimelineStep? {
+        if let tied = step(tiedTo: snapshot) { return tied }
+        return steps.last { step in
+            step.category == .edit && step.finishedAt.map { $0 <= snapshot.date } ?? false
+        }
+    }
+
     /// The snapshot taken after `step`, if one was: the first naming its call since it began, as
     /// another session's step may share its call id.
     public func snapshot(after step: TimelineStep) -> SnapshotRecord? {

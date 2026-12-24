@@ -1051,7 +1051,7 @@ final class AppModel {
         for note in notes {
             if var step = note.step {
                 step.worktree = worktree
-                if let path = step.path, path.hasPrefix(worktree + "/") { step.path = String(path.dropFirst(worktree.count + 1)) }
+                step.path = step.path.map { StepRecord.path($0, in: worktree) }
                 lines.append(StepLogLine(step: step))
                 if step.category == .edit, step.outcome == .finished {
                     sessions[worktree]?.snapshotAfterAgentEdit(stepID: step.callID, startedAt: step.startedAt)

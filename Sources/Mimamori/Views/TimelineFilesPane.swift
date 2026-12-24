@@ -10,16 +10,45 @@ struct TimelineFilesPane: View {
     let session: WorktreeSession
     let history: TimelineHistory
     let files: TimelineFiles?
+    /// The playhead follows now: the pane keeps up with each edit.
+    let following: Bool
     @Binding var compare: TimelineCompare
     /// The baseline "All changes up to here" uses, kept while you switch back and forth.
     @Binding var baseline: TimelineBaseline
 
     /// Where a snapshot's HEAD left the default branch, looked up when that's the baseline.
     @State private var branchPoint: FoundBranchPoint?
-    @State private var changes: [FileChange] = []
-    @State private var loadedKey: String?
+    /// The files on screen, with the comparison they came from.
+    @State private var loaded: LoadedChanges?
     @State private var errorText: String?
     @State private var selection: String?
+    /// The edit whose file was last chosen for you, so one you choose then stays until the next.
+    @State private var followedEdit: String?
+
+    private struct LoadedChanges {
+        var key: String
+        var compare: TimelineCompare
+        var comparison: TimelineComparison?
+        var changes: [FileChange]
+    }
+
+    private var changes: [FileChange] { loaded?.changes ?? [] }
+
+    /// The files on screen are the playhead's.
+    private var isCurrent: Bool { !findingBranchPoint && loaded?.key == comparisonKey }
+
+    /// Following now, the last files stay up until the next snapshot's are ready, rather than give
+    /// way to a spinner at every edit.
+    private var keepsLastFiles: Bool {
+        guard following, let loaded else { return false }
+        return !loaded.changes.isEmpty && loaded.compare == compare
+    }
+
+    /// The edit to show the file of, while following now.
+    private var editToFollow: TimelineStep? {
+        guard following, let files else { return nil }
+        return history.latestEdit(in: files.snapshot)
+    }
 
     private struct FoundBranchPoint: Equatable {
         var parent: String
@@ -59,6 +88,13 @@ struct TimelineFilesPane: View {
             branchPoint = FoundBranchPoint(parent: parent, point: point)
         }
         .task(id: comparisonKey) { await load() }
+        // A snapshot already on screen may turn out to be an edit's.
+        .onChange(of: editToFollow?.id) { _, _ in followEdit() }
+        .onChange(of: following) { _, following in
+            guard following else { return }
+            followedEdit = nil
+            followEdit()
+        }
     }
 
     // MARK: Header
@@ -109,7 +145,7 @@ struct TimelineFilesPane: View {
             return history.snapshots.first.map { "The oldest snapshot kept is from \(Format.dateTime.string(from: $0.date))." }
         }
         if files.snapshot.isStart { return "The start marker" }
-        guard !findingBranchPoint, loadedKey == comparisonKey, comparison?.unavailableReason == nil else { return nil }
+        guard isCurrent || keepsLastFiles, comparison?.unavailableReason == nil else { return nil }
         let added = changes.totalAdditions, removed = changes.totalDeletions
         let count = changes.count == 1 ? "1 file" : "\(changes.count) files"
         return "\(count) · +\(added) −\(removed)"
@@ -121,43 +157,58 @@ struct TimelineFilesPane: View {
         if files == nil {
             ContentUnavailableView("No Snapshot This Early", systemImage: "camera",
                                    description: Text("Mimamori keeps the latest snapshots of each worktree. Move the playhead later to see the files."))
+        } else if !isCurrent, keepsLastFiles {
+            filesAndDiff
         } else if findingBranchPoint {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let reason = comparison?.unavailableReason {
             ContentUnavailableView("Nothing to Compare", systemImage: "arrow.left.arrow.right", description: Text(reason))
         } else if let errorText {
             ContentUnavailableView("Could Not Load Files", systemImage: "exclamationmark.triangle", description: Text(errorText))
-        } else if loadedKey != comparisonKey {
+        } else if !isCurrent {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if changes.isEmpty {
             ContentUnavailableView("No Changes", systemImage: "checkmark.circle",
                                    description: Text("The files here are the same as in what they're compared with."))
         } else {
-            HSplitView {
-                fileList
-                    .frame(minWidth: 200, idealWidth: 260, maxWidth: 420)
-                diff
-                    .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
-            }
+            filesAndDiff
+        }
+    }
+
+    private var filesAndDiff: some View {
+        HSplitView {
+            fileList
+                .frame(minWidth: 200, idealWidth: 260, maxWidth: 420)
+            diff
+                .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
     private var fileList: some View {
-        List(changes, selection: $selection) { change in
-            ChangeRow(change: change, recency: 0, lastChanged: nil, now: model.now, worktreePath: session.id)
-                .tag(change.path)
-                .contextMenu {
-                    Button("Copy This Version") { copyVersion(of: change) }
-                        .disabled(change.kind == .deleted || change.isBinary || change.isSubmodule)
-                    Button("Show in Main Window") { showInMainWindow(change.path) }
+        ScrollViewReader { proxy in
+            List(changes, selection: $selection) { change in
+                ChangeRow(change: change, recency: 0, lastChanged: nil, now: model.now, worktreePath: session.id)
+                    .tag(change.path)
+                    .contextMenu {
+                        Button("Copy This Version") { copyVersion(of: change) }
+                            .disabled(change.kind == .deleted || change.isBinary || change.isSubmodule)
+                        Button("Show in Main Window") { showInMainWindow(change.path) }
+                    }
+            }
+            .listStyle(.sidebar)
+            .accessibilityLabel("Changed files")
+            .onChange(of: followedEdit) { _, edit in
+                // The file just edited may be far down a long list.
+                if edit != nil, let selected = changes.first(where: { $0.path == selection }) {
+                    proxy.scrollTo(selected.id)
                 }
+            }
         }
-        .listStyle(.sidebar)
-        .accessibilityLabel("Changed files")
     }
 
     @ViewBuilder private var diff: some View {
-        if let comparison, let from = comparison.from,
+        // The comparison the files came from: the playhead's may still be loading.
+        if let comparison = loaded?.comparison, let from = comparison.from,
            let change = changes.first(where: { $0.path == selection }) ?? changes.first {
             DiffView(session: session, change: change, source: .revisions(from: from, to: comparison.to))
         } else {
@@ -168,23 +219,35 @@ struct TimelineFilesPane: View {
     private func load() async {
         errorText = nil
         guard let comparison, let from = comparison.from else {
-            changes = []
-            loadedKey = comparisonKey
+            // No comparison yet, while a branch point is found, leaves what's there.
+            if !findingBranchPoint {
+                loaded = LoadedChanges(key: comparisonKey, compare: compare, comparison: comparison, changes: [])
+            }
             return
         }
         do {
             let found = try await session.changes(from: from, to: comparison.to)
             guard !Task.isCancelled else { return }
-            changes = found
-            loadedKey = comparisonKey
+            loaded = LoadedChanges(key: comparisonKey, compare: compare, comparison: comparison, changes: found)
+            followEdit()
             if selection == nil || !found.contains(where: { $0.path == selection }) {
                 selection = found.first?.path
             }
         } catch {
             guard !Task.isCancelled else { return }
             errorText = error.localizedDescription
-            loadedKey = comparisonKey
+            loaded = LoadedChanges(key: comparisonKey, compare: compare, comparison: comparison, changes: [])
         }
+    }
+
+    /// Following now, chooses the file of an edit that just came in. One you choose yourself stays
+    /// until the next.
+    private func followEdit() {
+        guard isCurrent, let edit = editToFollow, edit.id != followedEdit, let path = edit.path else { return }
+        // The step log keeps paths inside the worktree relative to it.
+        guard let change = changes.first(where: { $0.path == path }) else { return }
+        selection = change.path
+        followedEdit = edit.id
     }
 
     /// Puts the file as this snapshot has it on the clipboard, as text.

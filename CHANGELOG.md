@@ -8,7 +8,18 @@ the ones the update window and the release page show, are in [docs/releases](doc
 
 ## [Unreleased]
 
+### Changed
+
+- **The Timeline follows the agents as they work**: while **Live** is lit, it shows the step
+  running, or the last one, where it mostly said "Between steps", and brings up the diff of each
+  file as it's edited. The button now says **Live** or **Go Live** rather than showing a pause
+  sign, and scrolling away from now stops following instead of being pulled back
+  ([#170](https://github.com/CocoaBeans/mimamori/pull/170)).
+
 ### Fixed
+
+- **A running step on the Timeline names its file as finished ones do**, by its path in the
+  worktree rather than the whole path ([#170](https://github.com/CocoaBeans/mimamori/pull/170)).
 
 - **The iPhone companion no longer stutters with several agents at work**: each card's ticking
   timer had every card laid out again, which held up scrolling and taps once a second

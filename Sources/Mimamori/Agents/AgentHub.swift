@@ -1127,8 +1127,11 @@ final class AgentHub {
     func liveCalls(in worktree: String) -> [TimelineLiveCall] {
         (machines[worktree] ?? [:]).values.compactMap(\.status).flatMap { status in
             status.recentToolCalls.filter { $0.finishedAt == nil }.map { call in
-                TimelineLiveCall(sessionID: status.sessionID, agent: status.agent.id, call: call,
-                                 waiting: call.id == status.pendingPermission?.callID)
+                var call = call
+                // As its line in the step log will have it, once it ends.
+                call.filePath = call.filePath.map { StepRecord.path($0, in: worktree) }
+                return TimelineLiveCall(sessionID: status.sessionID, agent: status.agent.id, call: call,
+                                        waiting: call.id == status.pendingPermission?.callID)
             }
         }
     }

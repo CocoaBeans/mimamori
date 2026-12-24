@@ -59,6 +59,8 @@ struct TimelineTracks: View {
     /// The tracks' left edge, in the scale's points.
     let leftX: Double
     let playhead: Date
+    /// The step the window shows, for VoiceOver.
+    var currentStep: TimelineStep? = nil
     /// The snapshot whose files the window shows, drawn in the accent colour.
     var currentSnapshot: String? = nil
     /// The lanes are taller than the window: scrolling up and down moves through them, not along.
@@ -141,7 +143,7 @@ struct TimelineTracks: View {
     }
 
     private var accessibilityValue: String {
-        guard let step = history.step(at: playhead, now: now) else {
+        guard let step = currentStep else {
             return "Between steps, at " + timelineClock(playhead)
         }
         return TimelineStepPane.sentence(for: step, now: now)
@@ -517,14 +519,14 @@ struct TimelineLegendRow: View {
 /// The step at the playhead, and the turn it belongs to with its other steps.
 struct TimelineStepPane: View {
     let history: TimelineHistory
+    /// The step to show: following now, the one running or the last.
+    let step: TimelineStep?
     let playhead: Date
     let now: Date
+    let following: Bool
     var onSelect: (TimelineStep) -> Void
 
     var body: some View {
-        let step = history.step(at: playhead, now: now)
-        let laneID = step?.laneID ?? history.step(before: playhead)?.laneID
-        let turn = laneID.flatMap { history.turn(in: $0, at: playhead, now: now) }
         VStack(alignment: .leading, spacing: 0) {
             details(step)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -532,6 +534,14 @@ struct TimelineStepPane: View {
             Divider()
             turnSteps(turn, current: step)
         }
+    }
+
+    private var turn: TimelineTurn? {
+        guard let laneID = step?.laneID ?? history.step(before: playhead)?.laneID else { return nil }
+        if let turn = history.turn(in: laneID, at: playhead, now: now) { return turn }
+        // Following now with the turn over, its steps stay listed until the next begins.
+        guard following, let step else { return nil }
+        return history.turn(in: laneID, at: step.startedAt, now: now)
     }
 
     @ViewBuilder private func details(_ step: TimelineStep?) -> some View {
@@ -593,6 +603,9 @@ struct TimelineStepPane: View {
                         .padding(.horizontal, 6)
                         .padding(.bottom, 6)
                     }
+                    .onAppear {
+                        if let id = current?.id { proxy.scrollTo(id, anchor: .center) }
+                    }
                     .onChange(of: current?.id) { _, id in
                         if let id { withAnimation { proxy.scrollTo(id, anchor: .center) } }
                     }
@@ -631,11 +644,17 @@ struct TimelineStepPane: View {
         if step.waiting { return "Waiting on you" }
         switch step.outcome {
         case nil: return "Running"
-        case .finished: return "Finished"
-        case .failed: return "Failed"
-        case .denied: return "Denied"
-        case .interrupted: return "Interrupted"
+        case .finished: return "Finished" + quietText(step)
+        case .failed: return "Failed" + quietText(step)
+        case .denied: return "Denied" + quietText(step)
+        case .interrupted: return "Interrupted" + quietText(step)
         }
+    }
+
+    /// " · quiet for 12s" while following now, with nothing taken up since.
+    private func quietText(_ step: TimelineStep) -> String {
+        let quiet = now.timeIntervalSince(step.end(now: now))
+        return following && quiet >= 1 ? " · quiet for " + Format.duration(quiet) : ""
     }
 
     private func outcomeColor(_ step: TimelineStep) -> Color {

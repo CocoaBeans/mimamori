@@ -81,14 +81,14 @@ struct WorktreeTimelineView: View {
                         .frame(minHeight: min(tracksHeight, 160) + 90, idealHeight: tracksHeight + 90,
                                maxHeight: max(tracksHeight + 110, 300))
                     HSplitView {
-                        TimelineStepPane(history: history, playhead: playhead, now: now, onSelect: { step in
+                        TimelineStepPane(history: history, step: currentStep, playhead: playhead, now: now, following: live, onSelect: { step in
                             live = false
                             playhead = step.startedAt
                             keepInView(step.startedAt)
                         })
                         .frame(minWidth: 240, idealWidth: 300, maxWidth: 420, maxHeight: .infinity, alignment: .top)
                         TimelineFilesPane(session: session, history: history, files: files,
-                                          compare: $compare, baseline: $baseline)
+                                          following: live, compare: $compare, baseline: $baseline)
                             .frame(minWidth: 420, maxHeight: .infinity, alignment: .top)
                     }
                     // The rest of the window, whatever the panes show: "No Turn Here" alone has
@@ -116,7 +116,10 @@ struct WorktreeTimelineView: View {
     private var tracksArea: some View {
         VStack(spacing: 0) {
             TimelineOverview(history: history, scale: overviewScale, now: now, visible: visibleRange, playhead: playhead,
-                             onPan: { date in pan(toCenter: date) })
+                             onPan: { date in
+                                 pan(toCenter: date)
+                                 pauseIfNowIsOutOfView()
+                             })
                 .frame(height: TimelineMetrics.overviewHeight)
                 .padding(.horizontal, 12)
                 .padding(.top, 8)
@@ -126,7 +129,7 @@ struct WorktreeTimelineView: View {
                 let overflows = tracksHeight > proxy.size.height
                 ScrollView(.vertical) {
                     TimelineTracks(history: history, scale: scale, now: now, leftX: leftX, playhead: playhead,
-                                   currentSnapshot: files?.snapshot.id,
+                                   currentStep: currentStep, currentSnapshot: files?.snapshot.id,
                                    scrollsVertically: overflows,
                                    onScrub: { date in scrub(to: date) },
                                    onUnfold: { start in unfolded.insert(start) },
@@ -148,8 +151,16 @@ struct WorktreeTimelineView: View {
         }
     }
 
-    /// The snapshot whose files go with the playhead.
-    private var files: TimelineFiles? { history.files(at: playhead, now: now) }
+    /// The step at the playhead. Following now, which mostly falls between steps, it's the one
+    /// running or the last.
+    private var currentStep: TimelineStep? {
+        live ? history.followedStep : history.step(at: playhead, now: now)
+    }
+
+    /// The snapshot whose files go with the playhead: following now, the latest.
+    private var files: TimelineFiles? {
+        live ? history.followedFiles : history.files(at: playhead, now: now)
+    }
 
     // MARK: Scale
 
@@ -235,13 +246,15 @@ struct WorktreeTimelineView: View {
     }
 
     private func rebuild() {
-        // Both fresh, so a turn that just began isn't taken for one left open, and one that just
-        // ended has its end.
+        // All fresh, so a turn that just began isn't taken for one left open, one that just ended
+        // has its end, and a call that just began shows with the one before it.
         takeNewLines()
+        liveCalls = model.agentHub.liveCalls(in: worktree)
         liveTurns = model.agentHub.liveTurns(in: worktree)
         history = TimelineHistory(lines: lines, live: liveCalls, snapshots: session.snapshots, inTurn: liveTurns)
         // What just came in may be dated after the clock, which moves on only now and then.
         now = max(now, Date())
+        if live { followNow() }
     }
 
     /// Once a second: the calls still open, the clock, and the playhead while it follows now.
@@ -250,18 +263,13 @@ struct WorktreeTimelineView: View {
     private func tick() async {
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(1))
-            let calls = model.agentHub.liveCalls(in: worktree)
-            if calls != liveCalls || model.agentHub.liveTurns(in: worktree) != liveTurns {
-                liveCalls = calls
+            if model.agentHub.liveCalls(in: worktree) != liveCalls || model.agentHub.liveTurns(in: worktree) != liveTurns {
                 rebuild()
             }
             if live || !liveCalls.isEmpty || Date().timeIntervalSince(now) >= 30 {
                 now = Date()
             }
-            if live {
-                playhead = now
-                followNow()
-            }
+            if live { followNow() }
         }
     }
 
@@ -301,17 +309,26 @@ struct WorktreeTimelineView: View {
 
     private func goLive() {
         live = true
-        playhead = now
         followNow()
     }
 
-    /// Keeps now in view while following it.
+    /// Puts the playhead at now, and now in view.
     private func followNow() {
+        playhead = now
+        guard !nowIsInView else { return }
         let scale = scale
-        let x = scale.x(for: now)
-        if x > leftX + Double(tracksWidth) - 20 || x < leftX {
-            visibleStart = scale.date(at: max(0, x - Double(tracksWidth) * 0.8))
-        }
+        visibleStart = scale.date(at: max(0, scale.x(for: now) - Double(tracksWidth) * 0.8))
+    }
+
+    private var nowIsInView: Bool {
+        let scale = scale
+        let x = scale.x(for: now) - scale.x(for: visibleStart)
+        return x >= 0 && x <= Double(tracksWidth) - 20
+    }
+
+    /// Scrolling away from now stops following it, or the next second would scroll back.
+    private func pauseIfNowIsOutOfView() {
+        if live && !nowIsInView { live = false }
     }
 
     private func keepInView(_ date: Date) {
@@ -327,6 +344,7 @@ struct WorktreeTimelineView: View {
         let maxLeft = max(0, scale.totalWidth - Double(tracksWidth) + 40)
         let x = min(max(0, leftX + delta), maxLeft)
         visibleStart = scale.date(at: x)
+        pauseIfNowIsOutOfView()
     }
 
     private func pan(toCenter date: Date) {
@@ -334,9 +352,11 @@ struct WorktreeTimelineView: View {
         visibleStart = scale.date(at: max(0, scale.x(for: date) - Double(tracksWidth) / 2))
     }
 
-    /// Zooms by `factor` keeping the moment under `x` (points from the tracks' left edge) in place.
+    /// Zooms by `factor` keeping the moment under `x` (points from the tracks' left edge) in place,
+    /// or now while following it.
     private func zoom(by factor: Double, around x: Double) {
-        let anchor = scale.date(at: leftX + x)
+        let x = live ? scale.x(for: now) - leftX : x
+        let anchor = live ? now : scale.date(at: leftX + x)
         // Out no further than a little past the whole history.
         let fitAll = Double(tracksWidth) / max(1, now.timeIntervalSince(historyStart))
         let least = min(fitAll, 0.5) * 0.8
@@ -402,12 +422,18 @@ struct WorktreeTimelineView: View {
                 .keyboardShortcut("0", modifiers: .command)
                 .help("Show the latest turn, following now (⌘0)")
                 .accessibilityLabel("Fit latest turn")
+        }
+        ToolbarItem {
             Toggle(isOn: Binding(get: { live }, set: { $0 ? goLive() : (live = false) })) {
-                Label("Live", systemImage: live ? "dot.radiowaves.left.and.right" : "pause.circle")
+                // In words: an icon alone said neither what it does nor that it's off.
+                Label(live ? "Live" : "Go Live", systemImage: live ? "circle.fill" : "forward.end.fill")
+                    .labelStyle(.titleAndIcon)
+                    .imageScale(.small)
             }
             .keyboardShortcut(.end, modifiers: [])
-            .help(live ? "Following now: moving the playhead stops it" : "Follow now again (End)")
-            .accessibilityLabel(live ? "Following now" : "Follow now")
+            .help(live ? "Following the agents as they work: moving the playhead or scrolling away stops it"
+                       : "Follow the agents as they work (End, or fn→)")
+            .accessibilityLabel("Follow now")
         }
     }
 

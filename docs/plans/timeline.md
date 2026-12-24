@@ -130,6 +130,9 @@ ago?") with the turn timeline strip built since.
   the day's work into slivers.
 - **Live.** The window opens on the latest turn with the playhead at now, following new steps as
   they come. Moving the playhead turns Live off, and End or the Live button turns it back on.
+  Now mostly falls between steps, so while live the panes show the step running, or the last, and
+  the latest snapshot with the file just edited. Scrolling now out of view turns Live off too, and
+  zooming keeps now in place.
 
 ### At the playhead
 

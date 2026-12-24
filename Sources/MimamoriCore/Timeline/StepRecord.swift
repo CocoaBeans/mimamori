@@ -50,6 +50,11 @@ public struct StepRecord: Codable, Sendable, Hashable {
     }
 
     public var category: AgentToolCategory { AgentToolCategory(toolName: tool) }
+
+    /// `path` relative to `worktree` when inside it, as steps keep it.
+    public static func path(_ path: String, in worktree: String) -> String {
+        path.hasPrefix(worktree + "/") ? String(path.dropFirst(worktree.count + 1)) : path
+    }
 }
 
 /// A turn: when it started and ended, and the first line of its prompt. Written when it starts,

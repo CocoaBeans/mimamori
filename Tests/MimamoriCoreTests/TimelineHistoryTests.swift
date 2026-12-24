@@ -289,6 +289,52 @@ struct TimelinePlayheadTests {
         #expect(!alone.isEmpty && alone.busy(now: at(1)) == [at(0)...at(0)])
     }
 
+    private func open(_ id: String, _ tool: String, from: TimeInterval, session: String = "s1", subagent: String? = nil) -> TimelineLiveCall {
+        let call = AgentToolCall(id: id, toolName: tool, summary: nil, filePath: nil, startedAt: at(from), agentID: subagent)
+        return TimelineLiveCall(sessionID: session, agent: "claude", call: call, waiting: false)
+    }
+
+    @Test func followingNowShowsTheStepRunningOrTheLast() {
+        #expect(TimelineHistory(lines: []).followedStep == nil)
+        // Nothing runs: the last one, though now is well past it.
+        #expect(history.followedStep?.callID == "e2")
+        // A quick read came and went while the build runs on.
+        let building = TimelineHistory(lines: [step("r1", "Read", from: 20, to: 21)], live: [open("b1", "Bash", from: 10)])
+        #expect(building.followedStep?.callID == "b1")
+        // Another session's long build doesn't take turns with this one's quick steps.
+        let two = TimelineHistory(lines: [step("r1", "Read", from: 20, to: 21)], live: [open("b1", "Bash", from: 10, session: "s2")])
+        #expect(two.followedStep?.callID == "r1")
+    }
+
+    @Test func followingNowShowsASubagentsStepsRatherThanItsCall() {
+        let call = open("t1", "Task", from: 5)
+        #expect(TimelineHistory(lines: [], live: [call]).followedStep?.callID == "t1")
+        #expect(TimelineHistory(lines: [step("r1", "Read", from: 20, to: 21)], live: [call]).followedStep?.callID == "r1")
+        let running = open("g1", "Grep", from: 22, subagent: "a1")
+        #expect(TimelineHistory(lines: [step("r1", "Read", from: 20, to: 21)], live: [call, running]).followedStep?.callID == "g1")
+    }
+
+    @Test func followingNowShowsTheLatestSnapshot() throws {
+        let files = try #require(history.followedFiles)
+        #expect(files.snapshot.id.hasSuffix("s3") && files.afterStep)
+        // An edit still running has no snapshot yet; one taken later than the edit's own wins.
+        let next = TimelineHistory(lines: [step("e1", "Edit", from: 10, to: 12)], live: [open("e2", "Edit", from: 20)],
+                                   snapshots: [snapshot("s1", at: 12.5, step: "e1")])
+        #expect(next.followedFiles?.snapshot.id.hasSuffix("s1") == true && next.followedFiles?.afterStep == false)
+        let later = TimelineHistory(lines: [step("e1", "Edit", from: 10, to: 12)],
+                                    snapshots: [snapshot("s1", at: 12.5, step: "e1"), snapshot("s2", at: 30)])
+        #expect(later.followedFiles?.snapshot.id.hasSuffix("s2") == true && later.followedFiles?.afterStep == false)
+        #expect(TimelineHistory(lines: []).followedFiles == nil)
+    }
+
+    @Test func aSnapshotsLatestEditIsItsOwnOrTheLastFinishedByThen() {
+        let history = TimelineHistory(lines: [step("e1", "Edit", from: 10, to: 12), step("r1", "Read", from: 20, to: 21),
+                                              step("e2", "Edit", from: 28, to: 31)],
+                                      snapshots: [snapshot("s0", at: 5), snapshot("s1", at: 12.5, step: "e1"),
+                                                  snapshot("s2", at: 30), snapshot("s3", at: 31.6, step: "e2")])
+        #expect(history.snapshots.map { history.latestEdit(in: $0)?.callID } == [nil, "e1", "e1", "e2"])
+    }
+
     @Test func baselinesFollowTheMainWindow() {
         #expect(TimelineBaseline(matching: .head) == .uncommittedThen)
         #expect(TimelineBaseline(matching: .start) == .sinceStart)
