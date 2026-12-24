@@ -8,6 +8,8 @@ the ones the update window and the release page show, are in [docs/releases](doc
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-24
+
 ### Changed
 
 - **The Timeline follows the agents as they work**: while **Live** is lit, it shows the step
@@ -20,7 +22,6 @@ the ones the update window and the release page show, are in [docs/releases](doc
 
 - **A running step on the Timeline names its file as finished ones do**, by its path in the
   worktree rather than the whole path ([#170](https://github.com/CocoaBeans/mimamori/pull/170)).
-
 - **The iPhone companion no longer stutters with several agents at work**: each card's ticking
   timer had every card laid out again, which held up scrolling and taps once a second
   ([#169](https://github.com/CocoaBeans/mimamori/pull/169)).
@@ -504,7 +505,8 @@ the ones the update window and the release page show, are in [docs/releases](doc
   Markdown.
 - Automatic updates through Sparkle.
 
-[Unreleased]: https://github.com/CocoaBeans/mimamori/compare/v1.9.1...HEAD
+[Unreleased]: https://github.com/CocoaBeans/mimamori/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/CocoaBeans/mimamori/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/CocoaBeans/mimamori/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/CocoaBeans/mimamori/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/CocoaBeans/mimamori/compare/v1.7.0...v1.8.0
