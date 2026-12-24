@@ -24,6 +24,9 @@ the ones the update window and the release page show, are in [docs/releases](doc
 - **The iPhone companion no longer stutters with several agents at work**: each card's ticking
   timer had every card laid out again, which held up scrolling and taps once a second
   ([#169](https://github.com/CocoaBeans/mimamori/pull/169)).
+- **A subagent's name in the iPhone companion's list of actions stays on one line**: beside a short
+  step it was squeezed to a letter a line. It also sits closer to its symbol, and the dividers
+  start where the text does ([#171](https://github.com/CocoaBeans/mimamori/pull/171)).
 
 ## [1.9.1] - 2026-12-22
 

@@ -328,12 +328,14 @@ private struct CardFrame: View {
     }
 }
 
-/// Icon then title, the same wherever the card is. In a List (the agent's actions), the automatic
+/// Icon then title, the same wherever the card or a step's row is. In a List (the agent's actions), the automatic
 /// style lays labels out as list rows, with a wide icon column and a row's height: the quiet label
 /// beside the timeline grew tall, padding the card, and lost its text.
-private struct CardLabelStyle: LabelStyle {
+struct CardLabelStyle: LabelStyle {
+    var spacing: CGFloat = 6
+
     func makeBody(configuration: Configuration) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
+        HStack(alignment: .firstTextBaseline, spacing: spacing) {
             configuration.icon
             configuration.title
         }

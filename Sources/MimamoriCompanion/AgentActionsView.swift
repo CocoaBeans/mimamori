@@ -97,6 +97,7 @@ private struct ActionRow: View {
     let now: Date
     /// The subagent that took the step: "Explore"; nil for the agent itself.
     var subagent: String? = nil
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -105,18 +106,14 @@ private struct ActionRow: View {
                 .frame(width: 18)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(call.toolName)
-                        .font(.subheadline.weight(.medium))
-                    if let subagent {
-                        Label(subagent, systemImage: AgentToolCategory.subagent.symbol)
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(AgentToolCategory.subagent.color)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(AgentToolCategory.subagent.color.opacity(0.12), in: Capsule())
-                            .accessibilityLabel("by the \(subagent) subagent")
+                if let subagent {
+                    // Under the tool's name where the two don't fit side by side.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) { toolName; badge(subagent) }
+                        VStack(alignment: .leading, spacing: 3) { toolName; badge(subagent) }
                     }
+                } else {
+                    toolName
                 }
                 if let target = call.summary, !target.isEmpty {
                     Text(target)
@@ -126,15 +123,39 @@ private struct ActionRow: View {
                         .truncationMode(.middle)
                 }
             }
-            Spacer(minLength: 8)
+            // All the width the times leave: beside a spacer, a row whose target is short kept only
+            // a third of it, and squeezed the subagent's name to a letter a line.
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             VStack(alignment: .trailing, spacing: 2) {
                 Text(call.startedAt.formatted(date: .omitted, time: .standard))
                     .foregroundStyle(.secondary)
                 state
             }
             .font(.caption.monospacedDigit())
+            // At the largest text sizes the times would leave the step no room, so they may wrap.
+            .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: false)
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private var toolName: some View {
+        Text(call.toolName)
+            .font(.subheadline.weight(.medium))
+            .lineLimit(1)
+            .truncationMode(.middle)
+    }
+
+    private func badge(_ subagent: String) -> some View {
+        Label(subagent, systemImage: AgentToolCategory.subagent.symbol)
+            .labelStyle(CardLabelStyle(spacing: 3))
+            .font(.caption2.weight(.medium))
+            .lineLimit(1)
+            .foregroundStyle(AgentToolCategory.subagent.color)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(AgentToolCategory.subagent.color.opacity(0.12), in: Capsule())
+            .accessibilityLabel("by the \(subagent) subagent")
     }
 
     @ViewBuilder private var state: some View {
