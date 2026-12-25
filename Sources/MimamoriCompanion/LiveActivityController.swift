@@ -233,7 +233,8 @@ final class LiveActivityController {
         if activity == nil {
             // Starting needs the app in front, and something from the Mac to show, with the Mac
             // in reach or able to keep it current from afar.
-            guard appIsActive, current, snapshot != nil else { return }
+            // iOS's word too: launched in the background, the app thinks itself in front.
+            guard appIsActive, UIApplication.shared.applicationState != .background, current, snapshot != nil else { return }
             start(macName: macName, state: state)
         } else if state != sent {
             // In the background, or out of touch, the Mac's pushes do it.
