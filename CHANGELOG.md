@@ -23,6 +23,9 @@ the ones the update window and the release page show, are in [docs/releases](doc
   the app isn't open, away from home too: add a push key (a `.p8` file from your Apple Developer
   account) with **Add Push Key…** in **Settings › iPhone**. For iPhone apps you build yourself
   ([#136](https://github.com/CocoaBeans/mimamori/pull/136)).
+- **The iPhone shows one Live Activity, not a stale one beside it**: one the app ended as iOS
+  started it in the background could stay up; it now takes down any other each time it comes to
+  the front ([#175](https://github.com/CocoaBeans/mimamori/pull/175)).
 
 ## [1.10.0] - 2026-12-24
 
