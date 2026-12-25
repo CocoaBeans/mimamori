@@ -13,7 +13,7 @@ the ones the update window and the release page show, are in [docs/releases](doc
 - **Widgets for the iPhone's Home Screen**: small, with the agent that needs you first, and medium,
   with three agents and how many need you or are working. Tap an agent to open it. iOS redraws
   widgets when it chooses, so once nothing keeps one current its timers stop and it says when it
-  was so: "As of 3:40 PM".
+  was so: "As of 3:40 PM" ([#176](https://github.com/CocoaBeans/mimamori/pull/176)).
 - **The iPhone can start its Live Activity away from home**: without a direct connection to the
   Mac, it tells the Mac where to push through iCloud, sealed with the pairing's key, so opening
   Mimamori away from home starts a Live Activity that the Mac's pushes keep current. Needs a push
@@ -21,7 +21,8 @@ the ones the update window and the release page show, are in [docs/releases](doc
 
 ### Fixed
 
-- **"Ready since 4:48 PM" is no longer cut off** on the iPhone's Live Activity.
+- **"Ready since 4:48 PM" is no longer cut off** on the iPhone's Live Activity
+  ([#176](https://github.com/CocoaBeans/mimamori/pull/176)).
 - **The iPhone's Live Activity stays current in the background**: iOS turns down every update the
   app makes to it from the background, even while it keeps running, so it went out of date a few
   minutes after you left the app. Now your Mac updates it through Apple's push service whenever
