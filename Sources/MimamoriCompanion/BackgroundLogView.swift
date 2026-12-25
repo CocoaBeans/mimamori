@@ -83,6 +83,7 @@ private struct EntryRow: View {
         case .audio: "waveform"
         case .connection: "network"
         case .liveActivity: "platter.filled.bottom.iphone"
+        case .widget: "square.grid.2x2"
         }
     }
 
@@ -93,6 +94,7 @@ private struct EntryRow: View {
         case .audio: .orange
         case .connection: .blue
         case .liveActivity: .purple
+        case .widget: .teal
         }
     }
 }

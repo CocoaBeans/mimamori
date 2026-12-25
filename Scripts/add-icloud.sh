@@ -138,6 +138,16 @@ add_icloud() {
   $BUDDY -c "Add :com.apple.developer.icloud-container-identifiers:0 string $CONTAINER" "$entitlements"
   set_entitlement com.apple.developer.icloud-services array
   $BUDDY -c "Add :com.apple.developer.icloud-services:0 string CloudKit" "$entitlements"
+  # iOS installs nothing whose profile lacks an App Group it claims, so an iPhone app goes without
+  # the one it shares with its widgets, and they without agents, until its profile has it.
+  if [[ $PLATFORM == iOS ]]; then
+    local groups=com.apple.security.application-groups group
+    group="$(value $entitlements "$groups:0")"
+    if [[ -n $group && "$(value $profile_plist "Entitlements:$groups")" != *" $group"$'\n'* ]]; then
+      $BUDDY -c "Delete :$groups" "$entitlements"
+      echo "Widgets: \"$(value $profile_plist Name)\" doesn't list $group, so $bundle_id can't share its agents with its widgets. Add the App Group to the app ID, then make and download the profile again." >&2
+    fi
+  fi
   if [[ -n $KEYCHAIN_GROUP ]]; then
     set_entitlement keychain-access-groups array
     $BUDDY -c "Add :keychain-access-groups:0 string $KEYCHAIN_GROUP" "$entitlements"

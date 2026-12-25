@@ -3,13 +3,14 @@ import MimamoriShared
 import SwiftUI
 import WidgetKit
 
-// The iPhone companion's Live Activity: the agents on your Mac on the Lock Screen, in the Dynamic
+// The iPhone companion's widget extension, and its Live Activity: the agents on your Mac on the Lock Screen, in the Dynamic
 // Island, and in an Apple Watch's Smart Stack. The app updates it as the Mac's snapshots arrive.
 
 @main
 struct MimamoriLiveActivityBundle: WidgetBundle {
     var body: some Widget {
         AgentsLiveActivity()
+        AgentsHomeWidget()
     }
 }
 
@@ -129,7 +130,7 @@ struct AgentsActivityView: View {
                     ActivityTimer(agent: featured)
                         .font(.caption.weight(.semibold))
                         .lineLimit(1)
-                        .timerWidth(alignment: .leading)
+                        .timerWidth(for: featured, alignment: .leading)
                 }
                 SummaryText(state: state)
                     .font(.caption2)
@@ -252,7 +253,7 @@ struct FeaturedRow: View {
             ActivityTimer(agent: agent)
                 .font(.caption.weight(.semibold))
                 .lineLimit(1)
-                .timerWidth()
+                .timerWidth(for: agent)
         }
     }
 }
@@ -274,10 +275,15 @@ struct OneLineRow: View {
             Spacer(minLength: 4)
             ActivityTimer(agent: agent)
                 .font(.caption.weight(.semibold))
-                .timerWidth()
+                .timerWidth(for: agent)
         }
         .lineLimit(1)
     }
+}
+
+extension EnvironmentValues {
+    /// What's shown is old news, so its timers don't tick: a Home Screen widget nothing keeps current.
+    @Entry var clocksStopped = false
 }
 
 extension View {
@@ -287,6 +293,15 @@ extension View {
         multilineTextAlignment(alignment == .leading ? .leading : .trailing)
             .frame(maxWidth: 110, alignment: alignment)
     }
+
+    /// The same for `agent`'s timer, when it ticks; a time of day takes just the room it needs, more
+    /// than that: "Ready since 12:48 PM".
+    @ViewBuilder func timerWidth(for agent: AgentWidgetSnapshot.Agent, alignment: Alignment = .trailing) -> some View {
+        switch agent.state {
+        case .needsYou, .working: timerWidth(alignment: alignment)
+        case .ready, .running, .ended: fixedSize()
+        }
+    }
 }
 
 /// "Waiting 2:03", "Ready since 4:02 PM", as `StateTimer` says it, in one `Text`: a timer `Text` of
@@ -295,10 +310,13 @@ struct ActivityTimer: View {
     let agent: AgentWidgetSnapshot.Agent
     /// The time alone: "2:03", "4:02 PM".
     var short = false
+    @Environment(\.clocksStopped) private var stopped
 
     var body: some View {
         Group {
             switch agent.state {
+            case _ where stopped:
+                Text(agent.state.verb)
             case _ where short:
                 if agent.state == .needsYou || agent.state == .working {
                     Text(agent.since, style: .timer).monospacedDigit()
@@ -314,6 +332,6 @@ struct ActivityTimer: View {
                 Text("\(agent.state.verb) \(Text(agent.since, style: .time))")
             }
         }
-        .foregroundStyle(agent.state.tint)
+        .foregroundStyle(stopped ? AnyShapeStyle(.secondary) : AnyShapeStyle(agent.state.tint))
     }
 }

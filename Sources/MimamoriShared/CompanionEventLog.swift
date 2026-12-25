@@ -10,7 +10,7 @@ import Foundation
 /// the app, and the log says from when to when.
 public struct CompanionEventLog: Codable, Sendable, Equatable {
     public enum Kind: String, Codable, Sendable, CaseIterable {
-        case app, keepAlive, audio, connection, liveActivity
+        case app, keepAlive, audio, connection, liveActivity, widget
     }
 
     public struct Entry: Codable, Sendable, Equatable, Identifiable {

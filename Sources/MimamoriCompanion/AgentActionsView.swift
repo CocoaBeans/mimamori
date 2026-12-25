@@ -46,6 +46,10 @@ struct AgentActionsView: View {
                             TurnHeader(turn: turn, current: index == 0 && agent.map { $0.state == .working || $0.state == .needsYou } == true)
                         }
                     }
+                } else if agent == nil, model.snapshot != nil {
+                    // Opened from a widget drawn while it was still there.
+                    Text("This agent isn't at work any more.")
+                        .foregroundStyle(.secondary)
                 } else {
                     HStack(spacing: 8) {
                         ProgressView()
