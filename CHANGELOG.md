@@ -8,6 +8,13 @@ the ones the update window and the release page show, are in [docs/releases](doc
 
 ## [Unreleased]
 
+### Added
+
+- **The iPhone can start its Live Activity away from home**: without a direct connection to the
+  Mac, it tells the Mac where to push through iCloud, sealed with the pairing's key, so opening
+  Mimamori away from home starts a Live Activity that the Mac's pushes keep current. Needs a push
+  key on the Mac ([#174](https://github.com/CocoaBeans/mimamori/pull/174)).
+
 ### Fixed
 
 - **The iPhone's Live Activity stays current in the background**: iOS turns down every update the
