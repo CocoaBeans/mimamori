@@ -2,6 +2,7 @@
 import Foundation
 import MimamoriShared
 import os
+import UIKit
 
 /// The Live Activity's switch in the phone's settings.
 enum LiveActivitySetting {
@@ -113,6 +114,7 @@ final class LiveActivityController {
             guard appIsActive != oldValue else { return }
             report()
             if !appIsActive { backgroundSince = Date() }
+            if !appIsActive { sweptInFront = false }
             if appIsActive {
                 if pushedUpdates > 0 {
                     BackgroundLog.shared.add(.liveActivity, "In the background: the Mac's pushes updated the Live Activity \(pushedUpdates == 1 ? "once" : "\(pushedUpdates) times")")
@@ -141,20 +143,26 @@ final class LiveActivityController {
         // One left from before the app last quit may still be kept current by the Mac's pushes,
         // away from home too, where the app couldn't start another: follow it again. Any other
         // shows states nothing updates any more.
-        let startedID = defaults.string(forKey: Self.startedIDKey)
-        let startedAt = defaults.object(forKey: Self.startedAtKey) as? Date
-        for leftover in Activity<AgentsActivityAttributes>.activities {
-            if activity == nil, isWanted, leftover.id == startedID, let startedAt, leftover.activityState == .active {
-                adopt(leftover, startedAt: startedAt)
-            } else {
-                Task { await leftover.end(nil, dismissalPolicy: .immediate) }
-            }
+        pickUpLeftover()
+        for other in Activity<AgentsActivityAttributes>.activities where other.id != activity?.id {
+            Task { await other.end(nil, dismissalPolicy: .immediate) }
         }
     }
 
     /// The Live Activity's id and when it started, kept so the app can follow it after a relaunch.
     private static let startedIDKey = "liveActivityID"
     private static let startedAtKey = "liveActivityStartedAt"
+
+    /// Follows the Live Activity the app last started, if it's still up, a stale one too: the
+    /// Mac's next push brings it up to date.
+    private func pickUpLeftover() {
+        guard activity == nil, isWanted, let startedID = defaults.string(forKey: Self.startedIDKey),
+              let startedAt = defaults.object(forKey: Self.startedAtKey) as? Date else { return }
+        let leftover = Activity<AgentsActivityAttributes>.activities.first { candidate in
+            candidate.id == startedID && (candidate.activityState == .active || candidate.activityState == .stale)
+        }
+        if let leftover { adopt(leftover, startedAt: startedAt) }
+    }
 
     /// Follows `leftover`, started before the app last quit, as if the app had just started it.
     private func adopt(_ leftover: Activity<AgentsActivityAttributes>, startedAt: Date) {
@@ -166,6 +174,22 @@ final class LiveActivityController {
         watch(leftover)
         keepFresh()
         BackgroundLog.shared.add(.liveActivity, "Picked up the Live Activity left from before the app last quit")
+    }
+
+    /// Whether the app has looked for Live Activities to take down since it came to the front.
+    private var sweptInFront = false
+
+    /// Ends every Live Activity but the one followed. Ending one as the app starts may not take:
+    /// iOS can start the app in the background first, where it turns down what the app asks of
+    /// its Live Activities, and one left up there showed beside the new one, stale (2026-12-25).
+    /// So the app looks again each time it comes to the front, where iOS takes it.
+    private func endOthers() {
+        for other in Activity<AgentsActivityAttributes>.activities where other.id != activity?.id {
+            if other.activityState == .active || other.activityState == .stale {
+                BackgroundLog.shared.add(.liveActivity, "Took down a Live Activity left from before")
+            }
+            Task { await other.end(nil, dismissalPolicy: .immediate) }
+        }
     }
 
     /// Whether this build and the settings want one: staying connected in the background, and the
@@ -182,6 +206,13 @@ final class LiveActivityController {
         guard isWanted, let macName else {
             end()
             return
+        }
+        // iOS's own word, as `appIsActive` starts out true even when iOS starts the app in the
+        // background.
+        if !sweptInFront, UIApplication.shared.applicationState == .active {
+            sweptInFront = true
+            pickUpLeftover()
+            endOthers()
         }
         // No snapshot is nothing heard yet, not every agent gone.
         if let snapshot { changes.note(snapshot.agents) }
@@ -250,6 +281,7 @@ final class LiveActivityController {
         do {
             let activity = try Self.request(macName: macName, content: Self.content(state))
             self.activity = activity
+            endOthers()
             startedAt = Date()
             defaults.set(activity.id, forKey: Self.startedIDKey)
             defaults.set(startedAt, forKey: Self.startedAtKey)
