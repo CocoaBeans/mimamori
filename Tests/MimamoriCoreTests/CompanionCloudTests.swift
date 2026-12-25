@@ -83,6 +83,39 @@ struct CompanionCloudTests {
         }
     }
 
+    @Test func aLiveActivityRecordSaysWhichPhoneWroteItAndOpensOnlyForThatPhone() throws {
+        let name = CompanionCloud.recordName(.liveActivity, pairingID: "phone-1")
+        #expect(name == "LiveActivity-phone-1")
+        #expect(CompanionCloud.isLiveActivity(name, from: "phone-1"))
+        #expect(!CompanionCloud.isLiveActivity(name, from: "phone"))
+        #expect(!CompanionCloud.isLiveActivity(CompanionCloud.recordName(.status, pairingID: "phone-1"), from: "phone-1"))
+
+        let secret = CompanionKey.newSecret()
+        let liveActivity = CompanionMessage.LiveActivity(token: Data([0xAB, 0x01]), bundleID: "com.example.Companion",
+                                                         environment: "development", teamID: "TEAM123456",
+                                                         startedAt: start, inFront: false)
+        let record = CompanionCloudLiveActivity(liveActivity: liveActivity, writtenAt: start)
+        let sealed = try CompanionCloudSeal(secret: secret).seal(record, recordName: name)
+        #expect(try CompanionCloudSeal(secret: secret).open(CompanionCloudLiveActivity.self, from: sealed, recordName: name) == record)
+        // Another phone's key, or renamed as another phone's record.
+        #expect(throws: (any Error).self) {
+            try CompanionCloudSeal(secret: CompanionKey.newSecret()).open(CompanionCloudLiveActivity.self, from: sealed, recordName: name)
+        }
+        #expect(throws: (any Error).self) {
+            try CompanionCloudSeal(secret: secret).open(CompanionCloudLiveActivity.self, from: sealed,
+                                                        recordName: CompanionCloud.recordName(.liveActivity, pairingID: "phone-2"))
+        }
+    }
+
+    @Test func aLiveActivityRecordCountsOnlyIfNewerThanWhatTheMacHas() {
+        var phone = CompanionPairings.Phone(id: "phone-1", name: "iPhone", pairedAt: start)
+        #expect(phone.takesCloudLiveActivity(writtenAt: start))
+        phone.liveActivitySaidAt = start.addingTimeInterval(60)
+        #expect(!phone.takesCloudLiveActivity(writtenAt: start))
+        #expect(!phone.takesCloudLiveActivity(writtenAt: start.addingTimeInterval(60)))
+        #expect(phone.takesCloudLiveActivity(writtenAt: start.addingTimeInterval(61)))
+    }
+
     // MARK: Schedule
 
     @Test func theFirstUpdateWritesEverythingButAnnouncesNothing() {

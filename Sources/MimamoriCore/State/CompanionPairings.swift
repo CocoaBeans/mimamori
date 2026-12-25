@@ -17,6 +17,15 @@ public struct CompanionPairings: Codable, Hashable, Sendable {
         /// Where to push its Live Activity, as it last said; kept, so pushes go on after the Mac
         /// restarts while the phone is away.
         public var liveActivity: CompanionMessage.LiveActivity?
+        /// When it said so: over the connection, when the Mac heard it; through iCloud, when the
+        /// phone wrote it. An iCloud record older than this is old news.
+        public var liveActivitySaidAt: Date?
+
+        /// Whether a `LiveActivity` record the phone wrote at `writtenAt` says something newer than
+        /// what the Mac has.
+        public func takesCloudLiveActivity(writtenAt: Date) -> Bool {
+            liveActivitySaidAt.map { writtenAt > $0 } ?? true
+        }
 
         public init(id: String, name: String, model: String? = nil, pairedAt: Date, lastSeen: Date? = nil,
                     readsCloud: Bool? = nil, cloudAlerts: [String]? = nil, liveActivity: CompanionMessage.LiveActivity? = nil) {

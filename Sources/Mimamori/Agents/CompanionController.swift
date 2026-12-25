@@ -72,7 +72,11 @@ final class CompanionController {
         pushKeyID = pusher.keyID
         pusher.onProblem = { [weak self] problem in self?.pushProblem = problem }
         pusher.onTokenGone = { [weak self] id in self?.liveActivityTokenGone(id) }
-        publisher.onLiveActivity = { [weak self] liveActivity, pairingID in self?.said(liveActivity, pairingID: pairingID) }
+        publisher.onLiveActivity = { [weak self] liveActivity, pairingID in
+            self?.said(liveActivity, pairingID: pairingID, at: Date())
+        }
+        cloud.onLiveActivity = { [weak self] record, pairingID in self?.saidThroughCloud(record, pairingID: pairingID) }
+        cloud.readsLiveActivities = pusher.hasKey
         publisher.pushesLiveActivity = { [weak self] in self?.pushKeyID != nil }
         cloud.onAnswer = { [weak self] answer, pairingID in
             guard let result = self?.answered(answer, pairingID: pairingID) else { return }
@@ -229,12 +233,14 @@ final class CompanionController {
     func addPushKey(fileName: String, data: Data) throws {
         try pusher.setKey(APNsKey(fileName: fileName, data: data))
         pushKeyID = pusher.keyID
+        cloud.readsLiveActivities = true
         publisher.tellPushesLiveActivity(true)
     }
 
     func removePushKey() {
         pusher.removeKey()
         pushKeyID = nil
+        cloud.readsLiveActivities = false
         publisher.tellPushesLiveActivity(false)
     }
 
@@ -250,12 +256,23 @@ final class CompanionController {
         pusher.setPhones(liveActivities)
     }
 
-    private func said(_ liveActivity: CompanionMessage.LiveActivity, pairingID: String) {
+    private func said(_ liveActivity: CompanionMessage.LiveActivity, pairingID: String, at date: Date) {
         guard let index = pairings.phones.firstIndex(where: { $0.id == pairingID }),
               pairings.phones[index].liveActivity != liveActivity else { return }
         pairings.phones[index].liveActivity = liveActivity
+        pairings.phones[index].liveActivitySaidAt = date
         save()
         updatePushPhones()
+    }
+
+    /// Where a phone away from home said to push its Live Activity, through iCloud: taken while it
+    /// isn't connected, which says so directly, and if it's newer than what the Mac has.
+    private func saidThroughCloud(_ record: CompanionCloudLiveActivity, pairingID: String) {
+        guard !connected.contains(pairingID),
+              let phone = pairings.phones.first(where: { $0.id == pairingID }),
+              phone.takesCloudLiveActivity(writtenAt: record.writtenAt) else { return }
+        Log.companion.notice("A phone away from home said through iCloud where to push its Live Activity")
+        said(record.liveActivity, pairingID: pairingID, at: record.writtenAt)
     }
 
     private func liveActivityTokenGone(_ pairingID: String) {

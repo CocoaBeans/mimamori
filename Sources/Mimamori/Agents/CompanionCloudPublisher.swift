@@ -6,7 +6,8 @@ import Security
 /// Writes paired phones' records in iCloud (`CompanionCloud`), for a phone away from home: each
 /// phone's status and alerts as soon as `CompanionCloudSchedule` says, and its snapshot when it's
 /// due, all sealed with that phone's secret, in one request for every phone. While a request
-/// waits, it also looks for the phones' answers every few seconds.
+/// waits, it also looks for the phones' answers every few seconds, and while the Mac pushes Live
+/// Activities and a phone isn't connected, for where that phone says to push, every half minute.
 ///
 /// A copy of Mimamori that isn't signed for the container, as one signed ad hoc, never touches
 /// CloudKit, which would stop the app.
@@ -21,6 +22,9 @@ final class CompanionCloudPublisher {
     private static let answersEvery: TimeInterval = 2
     /// An answer older than this was for a request long gone, as Claude Code waits 590 s at most.
     private static let answersExpireAfter: TimeInterval = 10 * 60
+    /// How often to look for a phone's Live Activity record while it's away: a Live Activity it
+    /// starts there shows what iCloud had until the Mac's first push.
+    private static let liveActivitiesEvery: TimeInterval = 30
 
     /// Whether this copy is signed with the container's entitlement, so CloudKit may be used.
     static let isAvailable: Bool = {
@@ -33,8 +37,17 @@ final class CompanionCloudPublisher {
     /// What keeps the records from being written, in a sentence; nil once a write succeeds.
     var onProblem: ((String?) -> Void)?
     /// Phones connected to the Mac now, by pairing id: they hear of changes over the connection,
-    /// so no alert is made for them, which would tell you twice.
-    var connected: Set<String> = []
+    /// so no alert is made for them, which would tell you twice, and say where to push there.
+    var connected: Set<String> = [] {
+        didSet { if connected != oldValue { poll() } }
+    }
+    /// Whether the Mac pushes Live Activities, so a phone away from home's record is worth reading.
+    var readsLiveActivities = false {
+        didSet { if readsLiveActivities != oldValue { poll() } }
+    }
+    /// Where a phone away from home said to push its Live Activity, with the pairing whose key
+    /// sealed it.
+    var onLiveActivity: ((CompanionCloudLiveActivity, _ pairingID: String) -> Void)?
     /// A phone's answer from iCloud, with the pairing whose key sealed it; for the controller to
     /// check and settle, as an answer over the connection.
     var onAnswer: ((CompanionMessage.Answer, _ pairingID: String) -> Void)?
@@ -61,6 +74,9 @@ final class CompanionCloudPublisher {
     private var retryTask: Task<Void, Never>?
     private var accountObserver: NSObjectProtocol?
     private var answerPoll: Task<Void, Never>?
+    /// How often `answerPoll` looks now, and whether a request waits for an answer.
+    private var pollEvery: TimeInterval?
+    private var answersWaiting = false
     /// Where the last look at the zone left off, archived, so the next sees only what's new.
     private var zoneToken: Data?
 
@@ -89,6 +105,7 @@ final class CompanionCloudPublisher {
         } else if let latest {
             update(latest)
         }
+        poll()
     }
 
     /// The agents as they are now.
@@ -129,6 +146,7 @@ final class CompanionCloudPublisher {
         deleting.formUnion(alerts)
         deleting.insert(CompanionCloud.recordName(.status, pairingID: pairingID))
         deleting.insert(CompanionCloud.recordName(.snapshot, pairingID: pairingID))
+        deleting.insert(CompanionCloud.recordName(.liveActivity, pairingID: pairingID))
         write()
     }
 
@@ -145,31 +163,52 @@ final class CompanionCloudPublisher {
         lookForAnswers(false)
     }
 
-    // MARK: Answers
+    // MARK: Answers and Live Activities
 
     /// Looks for answers every few seconds while `waiting`, for a request to answer.
     private func lookForAnswers(_ waiting: Bool) {
-        guard waiting, !phones.isEmpty else {
-            answerPoll?.cancel()
-            answerPoll = nil
-            return
-        }
-        guard answerPoll == nil else { return }
+        answersWaiting = waiting
+        poll()
+    }
+
+    /// Looks at the zone every few seconds while a request waits, every half minute while a phone
+    /// away may say where to push its Live Activity, and not at all otherwise.
+    private func poll() {
+        let away = readsLiveActivities && phones.keys.contains { !connected.contains($0) }
+        let every: TimeInterval? = phones.isEmpty ? nil
+            : answersWaiting ? Self.answersEvery
+            : away ? Self.liveActivitiesEvery
+            : nil
+        guard every != pollEvery else { return }
+        pollEvery = every
+        answerPoll?.cancel()
+        answerPoll = nil
+        guard let every else { return }
         answerPoll = Task { [weak self] in
             while !Task.isCancelled {
-                await self?.readAnswers()
-                try? await Task.sleep(for: .seconds(Self.answersEvery))
+                await self?.readZone()
+                try? await Task.sleep(for: .seconds(every))
             }
         }
     }
 
-    private func readAnswers() async {
-        let changes = await Self.fetchAnswers(since: zoneToken)
+    private func readZone() async {
+        let changes = await Self.fetchRecords(since: zoneToken)
         guard !Task.isCancelled else { return }
         switch changes {
-        case .found(let answers, let token):
+        case .found(let records, let token):
             zoneToken = token
             let now = Date()
+            for found in records where found.kind == .liveActivity {
+                // Overwritten by the phone as it changes, so it stays.
+                guard CompanionCloud.isLiveActivity(found.name, from: found.phone), let seal = phones[found.phone]?.seal,
+                      let opened = try? seal.open(CompanionCloudLiveActivity.self, from: found.payload, recordName: found.name) else {
+                    Log.companion.notice("Ignored an iCloud Live Activity record that isn't a paired phone's")
+                    continue
+                }
+                onLiveActivity?(opened, found.phone)
+            }
+            let answers = records.filter { $0.kind == .answer }
             for found in answers {
                 // Done with, taken or not: an answer counts once.
                 deleting.insert(found.name)
@@ -307,35 +346,38 @@ final class CompanionCloudPublisher {
 
     // MARK: CloudKit
 
-    fileprivate struct FoundAnswer: Sendable {
+    fileprivate struct FoundRecord: Sendable {
+        var kind: CompanionCloud.Kind
         var name: String
         var phone: String
         var payload: Data
     }
 
-    fileprivate enum AnswerChanges: Sendable {
-        case found([FoundAnswer], token: Data?)
+    fileprivate enum ZoneChanges: Sendable {
+        case found([FoundRecord], token: Data?)
         /// The token is too old for iCloud: look at the whole zone again.
         case startOver
         case failed
     }
 
-    /// The answers made since `tokenData`, kept apart from the main actor like `send`.
-    nonisolated private static func fetchAnswers(since tokenData: Data?) async -> AnswerChanges {
+    /// The answers and Live Activity records made since `tokenData`, kept apart from the main
+    /// actor like `send`.
+    nonisolated private static func fetchRecords(since tokenData: Data?) async -> ZoneChanges {
         let database = CKContainer(identifier: CompanionCloud.containerID).privateCloudDatabase
         let zoneID = CKRecordZone.ID(zoneName: CompanionCloud.zoneName)
         var token = tokenData.flatMap { try? NSKeyedUnarchiver.unarchivedObject(ofClass: CKServerChangeToken.self, from: $0) }
-        var found: [FoundAnswer] = []
+        var found: [FoundRecord] = []
         do {
             var more = true
             while more {
                 let changes = try await database.recordZoneChanges(inZoneWith: zoneID, since: token)
                 for result in changes.modificationResultsByID.values {
                     guard case .success(let modification) = result,
-                          modification.record.recordType == CompanionCloud.Kind.answer.rawValue,
+                          let kind = CompanionCloud.Kind(rawValue: modification.record.recordType),
+                          kind == .answer || kind == .liveActivity,
                           let phone = modification.record[CompanionCloud.Field.phone] as? String,
                           let payload = modification.record[CompanionCloud.Field.payload] as? Data else { continue }
-                    found.append(FoundAnswer(name: modification.record.recordID.recordName, phone: phone, payload: payload))
+                    found.append(FoundRecord(kind: kind, name: modification.record.recordID.recordName, phone: phone, payload: payload))
                 }
                 token = changes.changeToken
                 more = changes.moreComing

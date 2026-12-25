@@ -88,6 +88,32 @@ enum CompanionCloudReader {
         }
     }
 
+    /// Leaves where the Mac should push the Live Activity in iCloud, sealed with the pairing's key,
+    /// for a Mac this phone can't reach: it overwrites the one record kept for it. Nil once it's
+    /// there; otherwise why not.
+    static func send(_ liveActivity: CompanionMessage.LiveActivity, with key: CompanionKey) async -> String? {
+        let name = CompanionCloud.recordName(.liveActivity, pairingID: key.identity)
+        let payload: Data
+        do {
+            payload = try CompanionCloudSeal(secret: key.secret)
+                .seal(CompanionCloudLiveActivity(liveActivity: liveActivity, writtenAt: Date()), recordName: name)
+        } catch {
+            return "Couldn't seal it: \(error.localizedDescription)"
+        }
+        let kind = CompanionCloud.Kind.liveActivity.rawValue
+        let record = CKRecord(recordType: kind, recordID: CKRecord.ID(recordName: name, zoneID: zoneID))
+        record[CompanionCloud.Field.payload] = payload as NSData
+        record[CompanionCloud.Field.writtenAt] = Date() as NSDate
+        record[CompanionCloud.Field.phone] = key.identity as NSString
+        do {
+            // Only this phone writes it, so its record replaces iCloud's without comparing them.
+            _ = try await database.modifyRecords(saving: [record], deleting: [], savePolicy: .allKeys)
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
     private static func subscriptionID(_ pairingID: String) -> String { "alerts-\(pairingID)" }
 
     /// Asks iCloud to push a notification each time the Mac makes an alert for this phone. Apple

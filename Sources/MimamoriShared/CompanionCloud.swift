@@ -10,7 +10,8 @@ import Foundation
 /// `Alert` each time the phone should tell you something. The phone's push fires on new alerts
 /// only, so a request answered on the Mac changes the status without a sound. The phone makes an
 /// `Answer` for each Allow, Deny or set of answers it gives away from home, which the Mac acts on
-/// and deletes.
+/// and deletes, and keeps a `LiveActivity`, overwritten, saying where the Mac should push its Live
+/// Activity while it can't tell the Mac directly.
 public enum CompanionCloud {
     public static let containerID = "iCloud.com.kevinross.Mimamori"
     public static let zoneName = "Mimamori"
@@ -27,6 +28,7 @@ public enum CompanionCloud {
         case snapshot = "Snapshot"
         case alert = "Alert"
         case answer = "Answer"
+        case liveActivity = "LiveActivity"
     }
 
     /// The records' fields. The payload is sealed; the rest is there to find records by.
@@ -37,7 +39,8 @@ public enum CompanionCloud {
         public static let phone = "phone"
     }
 
-    /// "Status-<pairing id>", "Snapshot-<pairing id>": one each per phone, overwritten.
+    /// "Status-<pairing id>", "Snapshot-<pairing id>", "LiveActivity-<pairing id>": one each per
+    /// phone, overwritten.
     public static func recordName(_ kind: Kind, pairingID: String) -> String {
         "\(kind.rawValue)-\(pairingID)"
     }
@@ -57,6 +60,11 @@ public enum CompanionCloud {
     public static func isAnswer(_ recordName: String, from pairingID: String) -> Bool {
         let prefix = "\(Kind.answer.rawValue)-\(pairingID)-"
         return recordName.hasPrefix(prefix) && UUID(uuidString: String(recordName.dropFirst(prefix.count))) != nil
+    }
+
+    /// Whether `recordName` is `pairingID`'s phone's Live Activity record.
+    public static func isLiveActivity(_ recordName: String, from pairingID: String) -> Bool {
+        recordName == Self.recordName(.liveActivity, pairingID: pairingID)
     }
 }
 
@@ -153,6 +161,19 @@ public struct CompanionCloudAnswer: Codable, Sendable, Equatable {
 
     public init(answer: CompanionMessage.Answer, writtenAt: Date) {
         self.answer = answer
+        self.writtenAt = writtenAt
+    }
+}
+
+/// What a `LiveActivity` record holds: where the Mac should push the phone's Live Activity, as the
+/// phone would say on the network. Sealed with the phone's key under the record's name, so it
+/// proves which paired phone wrote it; `writtenAt` lets the Mac prefer what the phone said since.
+public struct CompanionCloudLiveActivity: Codable, Sendable, Equatable {
+    public var liveActivity: CompanionMessage.LiveActivity
+    public var writtenAt: Date
+
+    public init(liveActivity: CompanionMessage.LiveActivity, writtenAt: Date) {
+        self.liveActivity = liveActivity
         self.writtenAt = writtenAt
     }
 }

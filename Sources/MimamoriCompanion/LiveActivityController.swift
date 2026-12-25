@@ -80,14 +80,22 @@ final class LiveActivityController {
     /// Where the Mac should push the Live Activity, sent on to it each time this changes.
     var onReport: ((CompanionMessage.LiveActivity) -> Void)?
     /// The connected Mac updates the Live Activity by push while the app isn't in front, so the app
-    /// sends nothing then, which iOS wouldn't take anyway.
+    /// sends nothing then, which iOS wouldn't take anyway. Kept, so the app knows after a relaunch
+    /// away from the Mac.
     private(set) var macPushes = false
+    private static let macPushesKey = "macPushesLiveActivity"
+    /// Whether the app can tell the Mac through iCloud where to push, while it can't reach it.
+    var reportsThroughCloud = false
+    /// Away from the Mac, a Live Activity can start all the same when the Mac will keep it current:
+    /// it pushes, and hears where through iCloud.
+    private var startsAway: Bool { macPushes && reportsThroughCloud }
     /// What the background log last said of the Mac's pushes, so reconnecting doesn't repeat it.
     private var loggedMacPushes: Bool?
 
     /// The Mac said whether it pushes.
     func macSaid(pushes: Bool) {
         macPushes = pushes
+        defaults.set(pushes, forKey: Self.macPushesKey)
         guard pushes != loggedMacPushes else { return }
         loggedMacPushes = pushes
         BackgroundLog.shared.add(.liveActivity, pushes ? "The Mac updates the Live Activity by push while the app is in the background"
@@ -129,6 +137,7 @@ final class LiveActivityController {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         LiveActivitySetting.register(in: defaults)
+        macPushes = defaults.bool(forKey: Self.macPushesKey)
         // One left from before the app last quit may still be kept current by the Mac's pushes,
         // away from home too, where the app couldn't start another: follow it again. Any other
         // shows states nothing updates any more.
@@ -177,10 +186,13 @@ final class LiveActivityController {
         // No snapshot is nothing heard yet, not every agent gone.
         if let snapshot { changes.note(snapshot.agents) }
         self.connected = connected
-        let state = AgentsActivityState(snapshot: snapshot, connected: connected, changedAt: changes.changedAt)
+        // Away, with a Mac that pushes, what iCloud shows is the Mac's own, and the Mac keeps it
+        // current from there: not out of touch.
+        let current = connected || startsAway
+        let state = AgentsActivityState(snapshot: snapshot, connected: current, changedAt: changes.changedAt)
         // Renewing only where another can start at once: away from the Mac, taking it down left
         // none, while the Mac's pushes were keeping it current (2026-12-24).
-        let renews = isDueForRenewal && connected && snapshot != nil
+        let renews = isDueForRenewal && current && snapshot != nil
         if let activity, activity.attributes.macName != macName || renews {
             BackgroundLog.shared.add(.liveActivity, renews ? "Renewing the Live Activity before iOS's 8 hours run out"
                                                           : "Another Mac: starting its own Live Activity")
@@ -188,8 +200,9 @@ final class LiveActivityController {
         }
         latest = state
         if activity == nil {
-            // Starting needs the app in front, and something from the Mac to show.
-            guard appIsActive, connected, snapshot != nil else { return }
+            // Starting needs the app in front, and something from the Mac to show, with the Mac
+            // in reach or able to keep it current from afar.
+            guard appIsActive, current, snapshot != nil else { return }
             start(macName: macName, state: state)
         } else if state != sent {
             // In the background, or out of touch, the Mac's pushes do it.
@@ -244,7 +257,8 @@ final class LiveActivityController {
             watch(activity)
             keepFresh()
             report()
-            BackgroundLog.shared.add(.liveActivity, "Started the Live Activity for \(macName)")
+            BackgroundLog.shared.add(.liveActivity, connected ? "Started the Live Activity for \(macName)"
+                                                         : "Started the Live Activity for \(macName) away from it, for its pushes to keep current")
         } catch {
             Self.log.error("Couldn't start the Live Activity: \(error.localizedDescription, privacy: .public)")
             BackgroundLog.shared.add(.liveActivity, "Couldn't start the Live Activity: \(error.localizedDescription)")

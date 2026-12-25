@@ -141,6 +141,11 @@ final class CompanionModel {
     @ObservationIgnored private var retry: Task<Void, Never>?
     @ObservationIgnored private var restartBrowser: Task<Void, Never>?
     @ObservationIgnored private var cloudPoll: Task<Void, Never>?
+    /// What iCloud last holds of where to push the Live Activity, one being written, and the
+    /// latest to write after it.
+    @ObservationIgnored private var cloudReported: CompanionMessage.LiveActivity?
+    @ObservationIgnored private var cloudReporting = false
+    @ObservationIgnored private var cloudReportWaiting: CompanionMessage.LiveActivity?
     @ObservationIgnored private let keychain = CompanionKeychain.standard
     /// Tells you as agents change.
     @ObservationIgnored let notifier = AgentNotifier()
@@ -178,10 +183,14 @@ final class CompanionModel {
         }
         pathMonitor.start(queue: .main)
         // Where the Mac should push the Live Activity, as it changes; a Mac that isn't connected
-        // hears it when it next asks.
+        // hears it when it next asks, and through iCloud meanwhile.
         liveActivity.onReport = { [weak self] report in
             guard let self, self.demo == nil else { return }
-            self.send(CompanionMessage(liveActivity: report))
+            if self.connectedMac != nil {
+                self.send(CompanionMessage(liveActivity: report))
+            } else {
+                self.reportThroughCloud(report)
+            }
         }
     }
 
@@ -323,6 +332,7 @@ final class CompanionModel {
     func updateLiveActivity() {
         let connected = if case .connected = status { true } else { false }
         let macName = status == .unpaired ? nil : demo?.macName ?? chosen?.name
+        liveActivity.reportsThroughCloud = answersThroughCloud
         liveActivity.show(macName: macName, snapshot: snapshot, connected: connected)
     }
 
@@ -803,6 +813,47 @@ final class CompanionModel {
             return "Not connected to \(chosen?.name ?? "your Mac"), so your answer wasn't sent."
         }
         return await CompanionCloudReader.send(answer, with: key, macName: mac.name)
+    }
+
+    /// Leaves where to push the Live Activity in iCloud for a Mac that can't be reached, so it
+    /// keeps it current away from home too. Only a new token is worth writing, or none for one
+    /// that went; whether the app is in front matters to a Mac connected to it only.
+    private func reportThroughCloud(_ report: CompanionMessage.LiveActivity) {
+        guard answersThroughCloud else { return }
+        let last = cloudReportWaiting ?? cloudReported
+        guard report.token != last?.token || report.startedAt != last?.startedAt,
+              report.token != nil || last?.token != nil else { return }
+        guard !cloudReporting else {
+            cloudReportWaiting = report
+            return
+        }
+        guard let mac = chosen, let key = keychain.key(for: mac.pairingID) else { return }
+        cloudReporting = true
+        Task { [weak self] in
+            let problem = await CompanionCloudReader.send(report, with: key)
+            guard let self else { return }
+            self.cloudReporting = false
+            if let problem {
+                BackgroundLog.shared.add(.liveActivity, "Couldn't tell \(mac.name) through iCloud where to push the Live Activity: \(problem)")
+                // Offline, most likely: try again in a minute with what's latest then.
+                if self.cloudReportWaiting == nil {
+                    Task { [weak self] in
+                        try? await Task.sleep(for: .seconds(60))
+                        guard let self, self.connectedMac == nil, !self.cloudReporting else { return }
+                        self.reportThroughCloud(self.liveActivity.currentReport)
+                    }
+                }
+            } else {
+                self.cloudReported = report
+                BackgroundLog.shared.add(.liveActivity, report.token == nil
+                    ? "Told \(mac.name) through iCloud that the Live Activity has gone"
+                    : "Told \(mac.name) through iCloud where to push the Live Activity")
+            }
+            if let waiting = self.cloudReportWaiting {
+                self.cloudReportWaiting = nil
+                self.reportThroughCloud(waiting)
+            }
+        }
     }
 
     private func subscribeToAlerts(from mac: PairedMac) {
