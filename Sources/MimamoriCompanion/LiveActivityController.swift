@@ -18,7 +18,8 @@ enum LiveActivitySetting {
 /// Only in builds that keep running in the background. iOS suspends any other app soon after you
 /// leave it, and a Live Activity it left up would go on showing old states as current. It starts
 /// while the app is in front, the only time iOS allows, follows each snapshot, and ends when the
-/// app lets go of the Mac.
+/// app lets go of the Mac. After a relaunch it follows the one it left, which the Mac's pushes may
+/// have kept current.
 ///
 /// iOS takes no updates from the app while it's in the background, even kept running (2026-12-17:
 /// all but the one sent as it leaves the front). So it asks for a push token, which the Mac gets
@@ -128,10 +129,34 @@ final class LiveActivityController {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         LiveActivitySetting.register(in: defaults)
-        // One left from before the app last quit shows states nothing updates any more.
+        // One left from before the app last quit may still be kept current by the Mac's pushes,
+        // away from home too, where the app couldn't start another: follow it again. Any other
+        // shows states nothing updates any more.
+        let startedID = defaults.string(forKey: Self.startedIDKey)
+        let startedAt = defaults.object(forKey: Self.startedAtKey) as? Date
         for leftover in Activity<AgentsActivityAttributes>.activities {
-            Task { await leftover.end(nil, dismissalPolicy: .immediate) }
+            if activity == nil, isWanted, leftover.id == startedID, let startedAt, leftover.activityState == .active {
+                adopt(leftover, startedAt: startedAt)
+            } else {
+                Task { await leftover.end(nil, dismissalPolicy: .immediate) }
+            }
         }
+    }
+
+    /// The Live Activity's id and when it started, kept so the app can follow it after a relaunch.
+    private static let startedIDKey = "liveActivityID"
+    private static let startedAtKey = "liveActivityStartedAt"
+
+    /// Follows `leftover`, started before the app last quit, as if the app had just started it.
+    private func adopt(_ leftover: Activity<AgentsActivityAttributes>, startedAt: Date) {
+        activity = leftover
+        self.startedAt = startedAt
+        sent = leftover.content.state
+        latest = sent
+        pushToken = leftover.pushToken
+        watch(leftover)
+        keepFresh()
+        BackgroundLog.shared.add(.liveActivity, "Picked up the Live Activity left from before the app last quit")
     }
 
     /// Whether this build and the settings want one: staying connected in the background, and the
@@ -153,9 +178,12 @@ final class LiveActivityController {
         if let snapshot { changes.note(snapshot.agents) }
         self.connected = connected
         let state = AgentsActivityState(snapshot: snapshot, connected: connected, changedAt: changes.changedAt)
-        if let activity, activity.attributes.macName != macName || isDueForRenewal {
-            BackgroundLog.shared.add(.liveActivity, isDueForRenewal ? "Renewing the Live Activity before iOS's 8 hours run out"
-                                                                   : "Another Mac: starting its own Live Activity")
+        // Renewing only where another can start at once: away from the Mac, taking it down left
+        // none, while the Mac's pushes were keeping it current (2026-12-24).
+        let renews = isDueForRenewal && connected && snapshot != nil
+        if let activity, activity.attributes.macName != macName || renews {
+            BackgroundLog.shared.add(.liveActivity, renews ? "Renewing the Live Activity before iOS's 8 hours run out"
+                                                          : "Another Mac: starting its own Live Activity")
             end()
         }
         latest = state
@@ -210,6 +238,8 @@ final class LiveActivityController {
             let activity = try Self.request(macName: macName, content: Self.content(state))
             self.activity = activity
             startedAt = Date()
+            defaults.set(activity.id, forKey: Self.startedIDKey)
+            defaults.set(startedAt, forKey: Self.startedAtKey)
             sent = state
             watch(activity)
             keepFresh()
@@ -377,6 +407,8 @@ final class LiveActivityController {
         let had = activity != nil
         activity = nil
         startedAt = nil
+        defaults.removeObject(forKey: Self.startedIDKey)
+        defaults.removeObject(forKey: Self.startedAtKey)
         sent = nil
         pushToken = nil
         pushedUpdates = 0

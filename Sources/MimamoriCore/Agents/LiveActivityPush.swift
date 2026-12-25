@@ -80,33 +80,51 @@ public struct LiveActivityPushSchedule: Sendable, Equatable {
 
     public private(set) var sent: AgentsActivityState?
     public private(set) var sentAt: Date?
+    /// When a push last went at high priority. iOS holds low-priority ones back as it likes, at
+    /// times past the stale date (2026-12-24: stale four times in an afternoon while the Mac pushed
+    /// every five minutes), so one goes at high priority at least this often.
+    public private(set) var highSentAt: Date?
 
     public init() {}
 
     /// When to push `state` next. The first push, as the phone hands the Live Activity over, goes
-    /// at once: the phone's last update is still on screen, so it's urgent only if someone needs you.
+    /// at once.
     public func plan(_ state: AgentsActivityState, now: Date) -> Plan {
         guard let sent, let sentAt else {
-            return Plan(at: now, priority: state.needingYou > 0 ? .high : .low)
+            return Plan(at: now, priority: priority(for: state, at: now))
         }
-        if state == sent { return Plan(at: sentAt.addingTimeInterval(Self.refreshEvery), priority: .low) }
-        if state.isUrgent(comparedTo: sent) { return Plan(at: now.addingTimeInterval(Self.coalesce), priority: .high) }
-        let routine = sentAt.addingTimeInterval(Self.routineEvery)
-        return Plan(at: max(now.addingTimeInterval(Self.coalesce), routine), priority: .low)
+        let at: Date
+        if state == sent {
+            at = sentAt.addingTimeInterval(Self.refreshEvery)
+        } else if state.isUrgent(comparedTo: sent) {
+            at = now.addingTimeInterval(Self.coalesce)
+        } else {
+            at = max(now.addingTimeInterval(Self.coalesce), sentAt.addingTimeInterval(Self.routineEvery))
+        }
+        return Plan(at: at, priority: priority(for: state, at: at))
     }
 
-    /// The priority to push `state` with now, when the planned moment comes.
-    public func priority(for state: AgentsActivityState) -> Priority {
-        guard let sent else { return state.needingYou > 0 ? .high : .low }
-        return state != sent && state.isUrgent(comparedTo: sent) ? .high : .low
+    /// The priority to push `state` with at `date`: high when someone needs you anew, and when no
+    /// push has gone at high priority for `refreshEvery`, so a fresh one is sure to arrive before
+    /// the Live Activity goes stale.
+    public func priority(for state: AgentsActivityState, at date: Date) -> Priority {
+        if let sent {
+            if state != sent, state.isUrgent(comparedTo: sent) { return .high }
+        } else if state.needingYou > 0 {
+            return .high
+        }
+        guard let highSentAt else { return .high }
+        return date.timeIntervalSince(highSentAt) >= Self.refreshEvery ? .high : .low
     }
 
-    public mutating func pushed(_ state: AgentsActivityState, at date: Date) {
+    public mutating func pushed(_ state: AgentsActivityState, at date: Date, priority: Priority = .low) {
         sent = state
         sentAt = date
+        if priority == .high { highSentAt = date }
     }
 
     /// The phone updated the Live Activity itself meanwhile, or it's a new one: start again.
+    /// When a high-priority push last went stays: handing over again needn't spend another.
     public mutating func forget() {
         sent = nil
         sentAt = nil

@@ -163,7 +163,7 @@ final class LiveActivityPusher {
             onProblem?("The iPhone app didn't say which team signed it, so the Mac can't push to it.")
             return
         }
-        let priority = phone.schedule.priority(for: latest)
+        let priority = phone.schedule.priority(for: latest, at: now)
         phones[id]?.pushing = true
         let outcome: APNsOutcome
         do {
@@ -174,7 +174,7 @@ final class LiveActivityPusher {
         }
         phones[id]?.pushing = false
         guard phones[id] != nil else { return }
-        handle(outcome, phone: id, state: latest, at: now)
+        handle(outcome, phone: id, state: latest, at: now, priority: priority)
     }
 
     /// Sends one push, with a provider token made anew if the service says the one it had is old.
@@ -198,10 +198,11 @@ final class LiveActivityPusher {
         return outcome
     }
 
-    private func handle(_ outcome: APNsOutcome, phone id: String, state: AgentsActivityState, at date: Date) {
+    private func handle(_ outcome: APNsOutcome, phone id: String, state: AgentsActivityState, at date: Date,
+                        priority: LiveActivityPushSchedule.Priority) {
         switch outcome {
         case .sent:
-            phones[id]?.schedule.pushed(state, at: date)
+            phones[id]?.schedule.pushed(state, at: date, priority: priority)
             onProblem?(nil)
         case .tokenGone(let reason):
             // Until the phone sends a new token.

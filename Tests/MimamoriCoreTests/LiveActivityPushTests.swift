@@ -56,25 +56,29 @@ struct LiveActivityPushTests {
 
     // MARK: Schedule
 
-    @Test func handsOverAtOnceUrgentOnlyWhenSomeoneNeedsYou() {
-        let schedule = LiveActivityPushSchedule()
-        #expect(schedule.plan(state([agent(.working)]), now: now) == .init(at: now, priority: .low))
-        #expect(schedule.plan(state([agent(.needsYou)]), now: now) == .init(at: now, priority: .high))
+    @Test func handsOverAtOnceUrgentWhenSomeoneNeedsYouOrNothingWentUrgentLately() {
+        var schedule = LiveActivityPushSchedule()
+        #expect(schedule.plan(state([agent(.working)]), now: now) == .init(at: now, priority: .high))
+        schedule.pushed(state([agent(.working)]), at: now, priority: .high)
+        schedule.forget()
+        let soon = now.addingTimeInterval(60)
+        #expect(schedule.plan(state([agent(.working)]), now: soon) == .init(at: soon, priority: .low))
+        #expect(schedule.plan(state([agent(.needsYou)]), now: soon) == .init(at: soon, priority: .high))
     }
 
     @Test func urgentChangesGoAfterASecondAndRoutineOnesWaitTheirTurn() {
         var schedule = LiveActivityPushSchedule()
         let working = state([agent(.working)])
-        schedule.pushed(working, at: now)
+        schedule.pushed(working, at: now, priority: .high)
         let later = now.addingTimeInterval(5)
 
         let ready = state([agent(.ready)])
         #expect(schedule.plan(ready, now: later) == .init(at: later.addingTimeInterval(1), priority: .high))
-        #expect(schedule.priority(for: ready) == .high)
+        #expect(schedule.priority(for: ready, at: later) == .high)
 
         let nextStep = state([agent(.working, status: "working · Bash")])
         #expect(schedule.plan(nextStep, now: later) == .init(at: now.addingTimeInterval(30), priority: .low))
-        #expect(schedule.priority(for: nextStep) == .low)
+        #expect(schedule.priority(for: nextStep, at: later) == .low)
         let muchLater = now.addingTimeInterval(100)
         #expect(schedule.plan(nextStep, now: muchLater) == .init(at: muchLater.addingTimeInterval(1), priority: .low))
     }
@@ -82,11 +86,30 @@ struct LiveActivityPushTests {
     @Test func nothingChangingIsSentAgainBeforeItGoesStale() {
         var schedule = LiveActivityPushSchedule()
         let working = state([agent(.working)])
-        schedule.pushed(working, at: now)
-        #expect(schedule.plan(working, now: now.addingTimeInterval(10)) == .init(at: now.addingTimeInterval(300), priority: .low))
-        #expect(schedule.priority(for: working) == .low)
+        schedule.pushed(working, at: now, priority: .high)
+        // Five minutes on, the refresh goes at high priority, so iOS can't hold it back.
+        #expect(schedule.plan(working, now: now.addingTimeInterval(10)) == .init(at: now.addingTimeInterval(300), priority: .high))
         schedule.forget()
         #expect(schedule.plan(working, now: now) == .init(at: now, priority: .low))
+    }
+
+    @Test func aHighPriorityPushGoesAtLeastEveryFiveMinutes() {
+        var schedule = LiveActivityPushSchedule()
+        schedule.pushed(state([agent(.working)]), at: now, priority: .high)
+        // Routine steps every 30 seconds go at low priority, until five minutes have passed.
+        var at = now
+        for step in 1...9 {
+            at = now.addingTimeInterval(Double(step) * 30)
+            let next = state([agent(.working, status: "working · step \(step)")])
+            let plan = schedule.plan(next, now: at)
+            #expect(plan.priority == .low)
+            schedule.pushed(next, at: plan.at, priority: plan.priority)
+        }
+        at = now.addingTimeInterval(300)
+        let tenth = state([agent(.working, status: "working · step 10")])
+        #expect(schedule.priority(for: tenth, at: at) == .high)
+        schedule.pushed(tenth, at: at, priority: .high)
+        #expect(schedule.highSentAt == at)
     }
 
     // MARK: Provider token
