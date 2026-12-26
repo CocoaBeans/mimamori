@@ -124,5 +124,9 @@ state, never on a loop.
 - [x] A Timeline window per worktree: every agent's steps and the snapshots along time, a
       playhead to drag back to any moment, the step and the files as they were then, and a key to
       what the colours mean ([docs/plans/timeline.md](docs/plans/timeline.md)).
+- [ ] A project report per repository, run when asked: lines of code per language with comments
+      and blank lines apart, tests, hotspots, history, the share agents wrote from commit trailers
+      and Mimamori's own record, and what changed since the last report
+      ([docs/plans/project-report.md](docs/plans/project-report.md)).
 
 - Paid "supporter" build or team features, if there is demand after release.

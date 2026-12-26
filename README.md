@@ -542,6 +542,7 @@ The [roadmap](ROADMAP.md) lists what is planned. The larger pieces have plans of
 - A Live Activity for the App Store version of the iPhone companion ([iphone-companion.md](docs/plans/iphone-companion.md)). Builds of your own have it already; notifications while the app is closed come through iCloud.
 - Sending review notes to the agent, which picks them up through its hooks, rather than copying them as a prompt ([review-notes.md](docs/plans/review-notes.md)).
 - A history of agent sessions per worktree: what each was asked, what it changed, and a command to resume it ([session-history.md](docs/plans/session-history.md)).
+- A project report you run when you want one: lines of code per language, test code next to source, the files that change most, the project's history, and how much of it agents wrote ([project-report.md](docs/plans/project-report.md)).
 
 ## Contributing
 
