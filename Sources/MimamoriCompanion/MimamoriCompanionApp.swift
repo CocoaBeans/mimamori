@@ -43,8 +43,8 @@ struct MimamoriCompanionApp: App {
                     }
                     #endif
                 }
-                // The Mac's pairing code, opened from the Camera.
-                .onOpenURL { url in model.pair(with: url) }
+                // The Mac's pairing code, opened from the Camera, or an agent tapped in a widget.
+                .onOpenURL { url in model.open(url) }
                 .onChange(of: usesTailscale) { model.tailscaleChanged() }
                 .onChange(of: screenStaysOn, initial: true) { _, on in
                     UIApplication.shared.isIdleTimerDisabled = on
@@ -56,14 +56,17 @@ struct MimamoriCompanionApp: App {
                         let keptAlive = keepAlive.isRunning
                         keepAlive.stop()
                         model.liveActivity.appIsActive = true
+                        model.widget.cameToFront()
                         model.resume(keptAlive: keptAlive)
                         model.updateLiveActivity()
                     case .background:
                         model.liveActivity.appIsActive = false
+                        let stays = staysConnected && BackgroundKeepAlive.isAvailable && (model.chosen != nil || model.demo != nil)
+                        model.widget.leftFront(stayingConnected: stays)
                         // Staying connected, the app keeps running and tells you as agents change,
                         // the demo's too; otherwise iOS suspends it, so it lets go of the Mac first,
                         // and takes down a Live Activity that nothing would update.
-                        if staysConnected, BackgroundKeepAlive.isAvailable, model.chosen != nil || model.demo != nil {
+                        if stays {
                             keepAlive.start()
                         } else {
                             BackgroundLog.shared.add(.app, BackgroundKeepAlive.isAvailable && !staysConnected
@@ -142,6 +145,12 @@ struct AgentsScreen: View {
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Agents")
+            .onChange(of: model.asked, initial: true) { _, worktree in
+                guard let worktree else { return }
+                model.asked = nil
+                showingSettings = false
+                path = [worktree]
+            }
             .navigationDestination(for: String.self) { worktree in
                 AgentActionsView(model: model, worktree: worktree)
             }

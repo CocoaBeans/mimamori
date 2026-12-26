@@ -265,6 +265,8 @@ struct HelpTopic: Identifiable {
 
             iOS doesn't let Mimamori update the Live Activity itself while it's in the background, so your Mac can do it by push, through Apple's push service: in **Settings › iPhone**, choose **Add Push Key…** and pick a push key's `.p8` file from your Apple Developer account (Keys, with Apple Push Notifications service on), from the team that signs your iPhone app. The Mac then keeps the Live Activity current whenever Mimamori isn't open on the iPhone, away from home too, while the Mac is awake. Away from home, the iPhone tells the Mac where to push through iCloud, so opening Mimamori there starts a Live Activity too. What it shows passes through Apple's push service, not encrypted with the pairing's key. Without a key, the Live Activity is current only while Mimamori is open on the iPhone.
 
+            For your iPhone's Home Screen, there are two **Agents** widgets: small, with whoever needs you first, and medium, with three agents. Touch and hold the Home Screen, choose **Edit › Add Widget** and search for Mimamori; tap an agent to open it. iOS decides how often widgets redraw, so one can be behind: its timers then stop, and it says when it was so, such as "As of 3:40 PM". With **Stay connected in the background** on, they follow your agents; otherwise they show them as you left the app.
+
             To keep your agents in view on a stand beside your Mac, turn on **Keep the screen on** in the iPhone's settings: it doesn't dim or lock while Mimamori is open, by default only while it's charging.
 
             ## If it doesn't connect

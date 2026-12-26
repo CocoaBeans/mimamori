@@ -64,6 +64,7 @@ final class CompanionModel {
     private(set) var status: Status = .unpaired {
         didSet {
             guard status != oldValue else { return }
+            if case .connected = status {} else { snapshotIsLive = false }
             if status != .searching {
                 stopPatience()
             } else if oldValue != .searching {
@@ -104,6 +105,8 @@ final class CompanionModel {
     private(set) var snapshot: AgentWidgetSnapshot? {
         didSet { updateLiveActivity() }
     }
+    /// The snapshot came over the connection there is now, so it's how the agents are.
+    @ObservationIgnored private var snapshotIsLive = false
     /// The snapshot is the one the Mac last wrote in iCloud, as the Mac can't be reached.
     private(set) var fromCloud = false
     /// Why iCloud shows nothing, in a sentence, while the Mac can't be reached.
@@ -151,6 +154,8 @@ final class CompanionModel {
     @ObservationIgnored let notifier = AgentNotifier()
     /// Shows the agents on the Lock Screen and in the Dynamic Island, in builds kept running.
     @ObservationIgnored let liveActivity = LiveActivityController()
+    /// Shows the agents in the Home Screen widgets.
+    @ObservationIgnored let widget = AgentsWidgetController()
     @ObservationIgnored private let defaults = UserDefaults.standard
 
     /// The Mac to show: the one last chosen, or the first paired.
@@ -312,8 +317,6 @@ final class CompanionModel {
         return true
     }
 
-    /// Brings the Live Activity in line with the Mac on screen: the demo's or the chosen one's,
-    /// marked out of touch while not connected.
     /// Puts connection changes in the background log: connected, lost touch, looking. Connecting
     /// attempts aren't worth a line each.
     private func noteConnection() {
@@ -329,11 +332,27 @@ final class CompanionModel {
         BackgroundLog.shared.add(.connection, note)
     }
 
+    /// Brings the Live Activity and the widgets in line with the Mac on screen: the demo's or the
+    /// chosen one's, marked out of touch while not connected.
     func updateLiveActivity() {
         let connected = if case .connected = status { true } else { false }
         let macName = status == .unpaired ? nil : demo?.macName ?? chosen?.name
         liveActivity.reportsThroughCloud = answersThroughCloud
         liveActivity.show(macName: macName, snapshot: snapshot, connected: connected)
+        widget.show(macName: macName, snapshot: snapshot, live: snapshotIsLive)
+    }
+
+    /// The agent a tap on a widget asks for, by worktree, until the agents list opens it.
+    var asked: String?
+
+    /// Opens a link: the Mac's pairing code, or an agent's from a widget.
+    func open(_ url: URL) {
+        if let worktree = AgentWidgetSnapshot.worktree(in: url) {
+            // An old widget may outlive its Mac's pairing, or the demo.
+            if chosen != nil || demo != nil { asked = worktree }
+        } else {
+            pair(with: url)
+        }
     }
 
     func dismissJustPaired() {
@@ -438,6 +457,7 @@ final class CompanionModel {
         }
         let next = demo.snapshot(at: now)
         guard next.agents != snapshot?.agents else { return }
+        snapshotIsLive = true
         snapshot = next
         notifier.update(next)
         receivedAt = now
@@ -670,6 +690,7 @@ final class CompanionModel {
             if let actions = message.actions, actions.worktreePath == watching { self.actions = actions }
             guard let snapshot = message.snapshot else { continue }
             let now = Date()
+            snapshotIsLive = true
             self.snapshot = snapshot
             fromCloud = false
             cloudProblem = nil

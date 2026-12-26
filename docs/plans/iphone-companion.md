@@ -300,7 +300,9 @@ reach. The companion changes that, so:
   list, an agent's detail with its list of actions, timeline and files, and Allow and Deny. The
   keep-alive and its `audio` background mode only in the configuration for builds of your own.
   iOS 18 or later.
-  Later, an iOS widget from the same views.
+  Home Screen widgets, small and medium, are built (`AgentsHomeWidget`, in the Live Activity's
+  extension): the app writes `AgentsWidgetState` into an App Group container and asks for a redraw.
+  Next, reading iCloud from the widget away from home, then a Lock Screen one.
 - **Signing.** The Mac app needs no provisioning profile, but an iOS app always does: a
   registered bundle ID and automatic signing with the team. An iOS App Group must start with
   `group.`, so a later iOS widget can't reuse `AgentWidgetSnapshot.appGroup`, the Mac's

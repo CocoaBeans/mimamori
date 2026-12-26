@@ -148,6 +148,8 @@
 		7A1C00000000000000000018 /* MimamoriCompanion-AppStore-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "MimamoriCompanion-AppStore-Info.plist"; sourceTree = "<group>"; };
 		7A1C00000000000000000017 /* MimamoriCompanion-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "MimamoriCompanion-Info.plist"; sourceTree = "<group>"; };
 		7A1C00000000000000000006 /* MimamoriLiveActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MimamoriLiveActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		7A1C0000000000000000001E /* MimamoriCompanion.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MimamoriCompanion.entitlements; sourceTree = "<group>"; };
+		7A1C0000000000000000001F /* MimamoriLiveActivity.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MimamoriLiveActivity.entitlements; sourceTree = "<group>"; };
 		7A1C00000000000000000019 /* MimamoriLiveActivity-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "MimamoriLiveActivity-Info.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -283,6 +285,8 @@
 				7A1C00000000000000000018 /* MimamoriCompanion-AppStore-Info.plist */,
 				7A1C00000000000000000017 /* MimamoriCompanion-Info.plist */,
 				7A1C00000000000000000019 /* MimamoriLiveActivity-Info.plist */,
+				7A1C0000000000000000001E /* MimamoriCompanion.entitlements */,
+				7A1C0000000000000000001F /* MimamoriLiveActivity.entitlements */,
 				7A1C0000000000000000001C /* MimamoriNotificationService-AppStore.entitlements */,
 				7A1C0000000000000000001A /* MimamoriNotificationService-Info.plist */,
 				7A1C00000000000000000016 /* MimamoriWidgets-Info.plist */,
@@ -977,6 +981,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Resources/MimamoriCompanion.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Resources/MimamoriCompanion-Info.plist";
@@ -990,6 +995,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				MIMAMORI_APP_GROUP = "group.$(PRODUCT_BUNDLE_IDENTIFIER)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.kevinross.Mimamori.Companion;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -1002,6 +1008,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Resources/MimamoriCompanion.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Resources/MimamoriCompanion-Info.plist";
@@ -1015,6 +1022,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				MIMAMORI_APP_GROUP = "group.$(PRODUCT_BUNDLE_IDENTIFIER)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.kevinross.Mimamori.Companion;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -1042,6 +1050,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				MIMAMORI_APP_GROUP = "group.$(PRODUCT_BUNDLE_IDENTIFIER)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.kevinross.Mimamori.Companion;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -1053,6 +1062,7 @@
 		7A1C00000000000000000C61 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Resources/MimamoriLiveActivity.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				INFOPLIST_FILE = "Resources/MimamoriLiveActivity-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -1061,6 +1071,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
+				MIMAMORI_APP_GROUP = "group.$(PRODUCT_BUNDLE_IDENTIFIER:base)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.kevinross.Mimamori.Companion.LiveActivity;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -1073,6 +1084,7 @@
 		7A1C00000000000000000C62 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Resources/MimamoriLiveActivity.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				INFOPLIST_FILE = "Resources/MimamoriLiveActivity-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -1081,6 +1093,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
+				MIMAMORI_APP_GROUP = "group.$(PRODUCT_BUNDLE_IDENTIFIER:base)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.kevinross.Mimamori.Companion.LiveActivity;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -1093,6 +1106,7 @@
 		7A1C00000000000000000C63 /* AppStore */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Resources/MimamoriLiveActivity.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				INFOPLIST_FILE = "Resources/MimamoriLiveActivity-Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -1101,6 +1115,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
+				MIMAMORI_APP_GROUP = "group.$(PRODUCT_BUNDLE_IDENTIFIER:base)";
 				PRODUCT_BUNDLE_IDENTIFIER = com.kevinross.Mimamori.Companion.LiveActivity;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
